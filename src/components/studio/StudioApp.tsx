@@ -15,6 +15,7 @@ import AiPanel from './AiPanel';
 import StudioPanel from './StudioPanel';
 import SettingsDialog from './SettingsDialog';
 import { exportZip } from '@/lib/studio/exporters';
+import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
@@ -118,27 +119,110 @@ export default function StudioApp() {
         </Button>
       </header>
 
-      {/* Testület — három sáv asztalon */}
-      <main className="flex-1 min-h-0 flex">
-        {showLeft && (
-          <aside className="hidden md:flex w-[320px] xl:w-[350px] shrink-0 border-r border-zinc-800">
-            <StudioPanel />
-          </aside>
-        )}
-
-        <section className="flex-1 min-w-0 min-h-0 flex flex-col">
-          {centerMode === 'projects' && <ProjectsView />}
-          {centerMode === 'studio' && (
-            <div className="md:hidden flex-1 min-h-0">
-              <StudioPanel />
-            </div>
+      {/* Testület — asztalon három, HÚZHATÓ osztóval átméretezhető sáv.
+          A méretek nézetenként elmentődnek (localStorage), mobilon változatlan. */}
+      <main className="flex-1 min-h-0">
+        {/* Asztal: átméretezhető ablakok */}
+        <ResizablePanelGroup
+          key={view}
+          direction="horizontal"
+          autoSaveId={`ks-main-${view}`}
+          className="hidden md:flex h-full"
+        >
+          {showLeft && (
+            <>
+              <ResizablePanel id="ks-left" order={1} defaultSize={20} minSize={12} maxSize={42} className="border-r border-zinc-800">
+                <StudioPanel />
+              </ResizablePanel>
+              <ResizableHandle className="w-1 bg-zinc-800 hover:bg-emerald-500/70 active:bg-emerald-400/80 transition-colors" />
+            </>
           )}
-          {centerMode === 'code' && (
-            <div className="flex-1 min-h-0 grid grid-rows-2">
-              <div className="min-h-0 border-b border-zinc-800">
-                <CodeEditor />
+          <ResizablePanel
+            id="ks-center"
+            order={2}
+            minSize={28}
+            defaultSize={showLeft ? (showRight ? 55 : 80) : showRight ? 72 : 100}
+          >
+            <div className="h-full min-w-0 min-h-0 flex flex-col">
+              {centerMode === 'projects' && <ProjectsView />}
+              {centerMode === 'studio' && (
+                <div className="flex-1 min-h-0 flex items-center justify-center text-zinc-600 text-sm">
+                  A Studio eszközök bal oldalon, az AI jobb oldalon érhető el.
+                </div>
+              )}
+              {centerMode === 'code' && (
+                <ResizablePanelGroup direction="vertical" autoSaveId="ks-code-split" className="flex-1 min-h-0">
+                  <ResizablePanel id="ks-editor" order={1} defaultSize={55} minSize={15}>
+                    <div className="h-full min-h-0">
+                      <CodeEditor />
+                    </div>
+                  </ResizablePanel>
+                  <ResizableHandle className="!h-1 bg-zinc-800 hover:bg-emerald-500/70 active:bg-emerald-400/80 transition-colors" />
+                  <ResizablePanel id="ks-preview" order={2} defaultSize={45} minSize={15}>
+                    <div className="h-full min-h-0">
+                      <PreviewPanel
+                        onReportError={(err) => {
+                          setErrText(err);
+                          setErrOpen(true);
+                        }}
+                      />
+                    </div>
+                  </ResizablePanel>
+                </ResizablePanelGroup>
+              )}
+              {centerMode === 'preview' && (
+                <div className="flex-1 min-h-0">
+                  <PreviewPanel
+                    onReportError={(err) => {
+                      setErrText(err);
+                      setErrOpen(true);
+                    }}
+                  />
+                </div>
+              )}
+              {centerMode === 'ai' && (
+                <div className="flex-1 min-h-0">
+                  <CodeEditor />
+                </div>
+              )}
+            </div>
+          </ResizablePanel>
+          {showRight && (
+            <>
+              <ResizableHandle className="w-1 bg-zinc-800 hover:bg-emerald-500/70 active:bg-emerald-400/80 transition-colors" />
+              <ResizablePanel id="ks-right" order={3} defaultSize={showLeft ? 25 : 28} minSize={14} maxSize={48} className="border-l border-zinc-800">
+                <AiPanel />
+              </ResizablePanel>
+            </>
+          )}
+        </ResizablePanelGroup>
+
+        {/* Mobil: változatlan, fix elrendezés */}
+        <div className="md:hidden h-full flex">
+          <section className="flex-1 min-w-0 min-h-0 flex flex-col">
+            {centerMode === 'projects' && <ProjectsView />}
+            {centerMode === 'studio' && (
+              <div className="flex-1 min-h-0">
+                <StudioPanel />
               </div>
-              <div className="min-h-0">
+            )}
+            {centerMode === 'code' && (
+              <div className="flex-1 min-h-0 grid grid-rows-2">
+                <div className="min-h-0 border-b border-zinc-800">
+                  <CodeEditor />
+                </div>
+                <div className="min-h-0">
+                  <PreviewPanel
+                    onReportError={(err) => {
+                      setErrText(err);
+                      setErrOpen(true);
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+            {centerMode === 'preview' && (
+              <div className="flex-1 min-h-0">
                 <PreviewPanel
                   onReportError={(err) => {
                     setErrText(err);
@@ -146,30 +230,19 @@ export default function StudioApp() {
                   }}
                 />
               </div>
-            </div>
+            )}
+            {centerMode === 'ai' && (
+              <div className="flex-1 min-h-0">
+                <CodeEditor />
+              </div>
+            )}
+          </section>
+          {showRight && view !== 'code' && (
+            <aside className="fixed inset-x-0 bottom-10 top-11 z-20 border-l border-zinc-800">
+              <AiPanel />
+            </aside>
           )}
-          {centerMode === 'preview' && (
-            <div className="flex-1 min-h-0">
-              <PreviewPanel
-                onReportError={(err) => {
-                  setErrText(err);
-                  setErrOpen(true);
-                }}
-              />
-            </div>
-          )}
-          {centerMode === 'ai' && (
-            <div className="flex-1 min-h-0">
-              <CodeEditor />
-            </div>
-          )}
-        </section>
-
-        {showRight && (
-          <aside className={`border-l border-zinc-800 shrink-0 ${view === 'ai' || view === 'studio' || view === 'preview' ? 'fixed md:static inset-x-0 bottom-10 top-11 md:inset-auto md:w-[380px] xl:w-[420px] z-20' : 'hidden md:block md:w-[380px] xl:w-[420px]'}`}>
-            <AiPanel />
-          </aside>
-        )}
+        </div>
       </main>
 
       {/* Mobil fülváltó */}

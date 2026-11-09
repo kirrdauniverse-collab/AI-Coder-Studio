@@ -10,8 +10,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useStudio } from '@/lib/studio/store';
 import { LANGS } from '@/lib/studio/constants';
 import { previewDoc, pre, runPy } from '@/lib/studio/preview';
+import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { Button } from '@/components/ui/button';
-import { ExternalLink, RefreshCw, Bug } from 'lucide-react';
+import { ExternalLink, RefreshCw, Bug, ZoomIn, ZoomOut } from 'lucide-react';
+
+const ZOOMS = [50, 75, 100, 125, 150];
 
 export default function PreviewPanel({ onReportError }: { onReportError?: (err: string) => void }) {
   const project = useStudio((s) => s.projects.find((p) => p.id === s.activeId));
@@ -21,6 +24,20 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
   const clearLogs = useStudio((s) => s.clearLogs);
   const [pyResult, setPyResult] = useState<{ nonce: number; text: string } | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const [zoom, setZoom] = useState(100);
+
+  // nagyítás visszaállítása a mentett értékről
+  useEffect(() => {
+    const saved = Number(localStorage.getItem('ks-zoom') || '100');
+    if (ZOOMS.includes(saved)) setZoom(saved);
+  }, []);
+
+  const stepZoom = (dir: 1 | -1) => {
+    const i = ZOOMS.indexOf(zoom);
+    const next = ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i === -1 ? 2 : i) + dir))];
+    setZoom(next);
+    localStorage.setItem('ks-zoom', String(next));
+  };
 
   const main = project ? project.files.find((f) => f.id === project.activeFileId) || project.files[0] : undefined;
   const runner = main ? LANGS[main.lang].runner : null;
@@ -83,6 +100,37 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
         <span className="text-[10px] text-zinc-500">{main ? LANGS[main.lang].name : ''}</span>
         <div className="flex-1" />
         {pyBusy && <span className="text-[10px] text-amber-400 animate-pulse">Python fut…</span>}
+        {/* Előnézet nagyítás */}
+        <div className="flex items-center rounded border border-zinc-700 bg-zinc-950" title="Előnézet méretezése">
+          <button
+            className="px-1 py-1 text-zinc-400 hover:text-emerald-300 disabled:opacity-30"
+            title="Kicsinyítés"
+            aria-label="Előnézet kicsinyítése"
+            disabled={zoom <= ZOOMS[0]}
+            onClick={() => stepZoom(-1)}
+          >
+            <ZoomOut className="size-3.5" />
+          </button>
+          <button
+            className="w-9 text-center text-[10px] text-zinc-300 hover:text-emerald-300"
+            title="Visszaállítás 100%-ra"
+            onClick={() => {
+              setZoom(100);
+              localStorage.setItem('ks-zoom', '100');
+            }}
+          >
+            {zoom}%
+          </button>
+          <button
+            className="px-1 py-1 text-zinc-400 hover:text-emerald-300 disabled:opacity-30"
+            title="Nagyítás"
+            aria-label="Előnézet nagyítása"
+            disabled={zoom >= ZOOMS[ZOOMS.length - 1]}
+            onClick={() => stepZoom(1)}
+          >
+            <ZoomIn className="size-3.5" />
+          </button>
+        </div>
         <Button variant="ghost" size="icon" className="size-6 text-zinc-400" title="Előnézet frissítése" onClick={() => useStudio.getState().refreshPreview()}>
           <RefreshCw className="size-3.5" />
         </Button>
@@ -103,48 +151,66 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
         )}
       </div>
 
-      <div className="flex-1 min-h-0 flex">
-        <div className="flex-1 min-w-0 relative bg-white">
-          <iframe
-            ref={frameRef}
-            title="Előnézet"
-            srcDoc={runner === 'py' ? pyText ? pre(pyText) : '' : doc || ''}
-            sandbox="allow-scripts allow-modals allow-forms allow-popups"
-            className="absolute inset-0 w-full h-full bg-white border-0"
-          />
-          {pyBusy && (
-            <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/90 text-[12px] text-zinc-400 animate-pulse">
-              Python betöltése és futtatása…
-            </div>
-          )}
-        </div>
-        <div className="w-56 lg:w-64 border-l border-zinc-800 bg-zinc-950 flex flex-col shrink-0">
-          <div className="flex items-center justify-between px-2 h-7 border-b border-zinc-800">
-            <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide">Konzol</span>
-            <button className="text-[10px] text-zinc-500 hover:text-zinc-300" onClick={clearLogs}>
-              törlés
-            </button>
-          </div>
-          <div className="flex-1 overflow-y-auto p-1.5 font-mono text-[10.5px] leading-relaxed">
-            {logs.length === 0 && <div className="text-zinc-600">(nincs kimenet)</div>}
-            {logs.map((l) => (
+      <ResizablePanelGroup direction="horizontal" autoSaveId="ks-console" className="flex-1 min-h-0">
+        <ResizablePanel id="ks-frame" order={1} defaultSize={78} minSize={40}>
+          <div className="h-full min-w-0 relative bg-zinc-800 overflow-hidden">
+            {/* nagyítás: a skálázott belső doboz pontosan kitölti a látható területet */}
+            <div className="absolute inset-0 overflow-hidden bg-white">
               <div
-                key={l.id}
-                className={
-                  l.t === 'error'
-                    ? 'text-rose-300 whitespace-pre-wrap break-words'
-                    : l.t === 'warn'
-                      ? 'text-amber-300 whitespace-pre-wrap break-words'
-                      : 'text-zinc-300 whitespace-pre-wrap break-words'
-                }
+                className="absolute top-0 left-1/2 bg-white"
+                style={{
+                  width: `${10000 / zoom}%`,
+                  height: `${10000 / zoom}%`,
+                  transform: `translateX(-50%) scale(${zoom / 100})`,
+                  transformOrigin: 'top center',
+                }}
               >
-                {l.t === 'error' ? '✖ ' : l.t === 'warn' ? '▲ ' : '› '}
-                {l.a}
+                <iframe
+                  ref={frameRef}
+                  title="Előnézet"
+                  srcDoc={runner === 'py' ? pyText ? pre(pyText) : '' : doc || ''}
+                  sandbox="allow-scripts allow-modals allow-forms allow-popups"
+                  className="w-full h-full bg-white border-0"
+                />
               </div>
-            ))}
+            </div>
+            {pyBusy && (
+              <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/90 text-[12px] text-zinc-400 animate-pulse">
+                Python betöltése és futtatása…
+              </div>
+            )}
           </div>
-        </div>
-      </div>
+        </ResizablePanel>
+        <ResizableHandle className="w-1 bg-zinc-800 hover:bg-emerald-500/70 active:bg-emerald-400/80 transition-colors" />
+        <ResizablePanel id="ks-console" order={2} defaultSize={22} minSize={12} maxSize={50} className="border-l border-zinc-800 bg-zinc-950">
+          <div className="h-full flex flex-col min-h-0">
+            <div className="flex items-center justify-between px-2 h-7 border-b border-zinc-800 shrink-0">
+              <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide">Konzol</span>
+              <button className="text-[10px] text-zinc-500 hover:text-zinc-300" onClick={clearLogs}>
+                törlés
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-1.5 font-mono text-[10.5px] leading-relaxed">
+              {logs.length === 0 && <div className="text-zinc-600">(nincs kimenet)</div>}
+              {logs.map((l) => (
+                <div
+                  key={l.id}
+                  className={
+                    l.t === 'error'
+                      ? 'text-rose-300 whitespace-pre-wrap break-words'
+                      : l.t === 'warn'
+                        ? 'text-amber-300 whitespace-pre-wrap break-words'
+                        : 'text-zinc-300 whitespace-pre-wrap break-words'
+                  }
+                >
+                  {l.t === 'error' ? '✖ ' : l.t === 'warn' ? '▲ ' : '› '}
+                  {l.a}
+                </div>
+              ))}
+            </div>
+          </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </div>
   );
 }
