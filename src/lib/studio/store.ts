@@ -115,6 +115,9 @@ interface StudioState {
   wfClearSteps: () => void;
   wfStop: () => void;
   wfRun: () => Promise<void>;
+  /** Egyetlen lépés újrafuttatása (↻ gomb): hibajavításhoz, megállítás utáni
+   *  folytatáshoz és eredmény újragenerálásához — a többi lépés változatlan. */
+  wfRunStep: (id: string) => Promise<void>;
 
   // Studio elemek
   addAsset: (a: Asset) => void;
@@ -150,6 +153,14 @@ interface StudioState {
 
 let chatCtl: AbortController | null = null;
 let wfCtl: AbortController | null = null;
+
+/* Közös rendszerprompt a Workflow lépésekhez — a teljes futás (wfRun) és az
+ * egyedi lépés-újrafuttatás (wfRunStep) UGYANEZT használja, hogy az
+ * eredmények konzisztensek legyenek egymással. */
+function wfSystemPrompt(p: Project, genre: string): string {
+  const genreHint = genre && GENRES[genre] ? '\nMűfaji irány: ' + GENRES[genre] : '';
+  return `Te a Kódstúdió Workflow asszisztense vagy: egy nagyobb feladatot több lépésben valósítasz meg, a korábbi lépések eredményére építve. Magyarul válaszolj. Ha a lépés kódot igényel, a teljes, futtatható fájlt add egyetlen kódblokkban, a nyelv jelölésével (pl. \`\`\`html). Ne ismételd szó szerint a korábbi lépések szövegét; röviden indokold, mit változtattál. Játékoknál és szimulációknál törekedj a játszható alaphurokra (bemenet → frissítés → kirajzolás), az egyértelmű visszajelzésre és az újraindíthatóságra; sötét, felnőtt hangvételt drámai és történeti eszközökkel valósíts meg, a szolgáltató tartalmi szabályait betartva.${genreHint} A projekt nyelve: ${LANGS[p.lang].name}. ${LANG_RULES[p.lang] || ''}`;
+}
 
 function newProjectObj(name: string, lang: LangKey): Project {
   const fid = uid();
@@ -741,6 +752,69 @@ ${main?.code || ''}
     }
   },
 
+  // Egyetlen lépés újrafuttatása (↻): a korábbi ✅ kész lépések eredményét
+  // kontextusként adva CSAK ezt a lépést futtatja újra. Hiba után, Stop után
+  // és kész lépés újragenerálására is használható; a többi lépés nem változik.
+  async wfRunStep(id) {
+    const p = get().cur();
+    if (!p || get().wfBusy) return;
+    const st = get();
+    const wf = st.wfEnsure();
+    const idx = wf.steps.findIndex((x) => x.id === id);
+    if (idx === -1) return;
+    const step = wf.steps[idx];
+    if (!step.prompt.trim()) {
+      toast.warning('A lépéshez előbb írj feladatot');
+      return;
+    }
+    const sys = wfSystemPrompt(p, st.settings.genre);
+    const context = wf.steps
+      .map((s, i) => ({ s, i }))
+      .filter(({ s, i }) => i < idx && s.status === 'done' && s.result)
+      .map(({ s, i }) => `\n\n--- ${i + 1}. lépés eredménye ---\n${s.result}`)
+      .join('');
+    const user =
+      (context ? `A korábbi lépések eredménye (kontextus — építs rá, ne ismételd szó szerint):\n${context}\n\n` : '') +
+      `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${p.files[0]?.code || ''}\n\`\`\`\n\nFeladat ebben a lépésben:\n${step.prompt}`;
+
+    const upd = (patch: Partial<WfStep>) => {
+      set((s) => ({
+        projects: s.projects.map((pp) =>
+          pp.id === p.id
+            ? { ...pp, workflow: { ...pp.workflow, steps: pp.workflow.steps.map((x) => (x.id === id ? { ...x, ...patch } : x)) } }
+            : pp
+        ),
+      }));
+    };
+
+    set(() => ({ wfBusy: true }));
+    upd({ status: 'run', error: '', meta: '' });
+    get().persist();
+    const ctl = new AbortController();
+    wfCtl = ctl;
+    const t0 = performance.now();
+    try {
+      const out = await callProvider(step.pid, step.model || get().getModel(step.pid), [
+        { role: 'system', content: sys },
+        { role: 'user', content: user },
+      ], ctl.signal);
+      const meta = `${PROVIDERS[step.pid]?.name || step.pid} · ${step.model} · ${Math.round(performance.now() - t0)} ms`;
+      upd({ status: 'done', result: out.trim(), error: '', meta });
+      toast.success(`${idx + 1}. lépés kész — folytathatod az Indítással vagy a ↻ gombbal javíthatsz`);
+    } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') {
+        upd({ status: 'stopped', meta: 'Megszakítva (a részeredmény megmarad)' });
+      } else {
+        upd({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+        toast.error('A lépés nem sikerült — cserélj modellt vagy szolgáltatót, aztán nyomd meg a ↻ gombot');
+      }
+    } finally {
+      if (wfCtl === ctl) wfCtl = null;
+      set(() => ({ wfBusy: false }));
+      get().persist();
+    }
+  },
+
   async wfRun() {
     const p = get().cur();
     if (!p || get().wfBusy) return;
@@ -754,8 +828,7 @@ ${main?.code || ''}
       toast.warning('Minden futtatandó lépéshez írj feladatot');
       return;
     }
-    const genreHint = st.settings.genre && GENRES[st.settings.genre] ? '\nMűfaji irány: ' + GENRES[st.settings.genre] : '';
-    const sys = `Te a Kódstúdió Workflow asszisztense vagy: egy nagyobb feladatot több lépésben valósítasz meg, a korábbi lépések eredményére építve. Magyarul válaszolj. Ha a lépés kódot igényel, a teljes, futtatható fájlt add egyetlen kódblokkban, a nyelv jelölésével (pl. \`\`\`html). Ne ismételd szó szerint a korábbi lépések szövegét; röviden indokold, mit változtattál. Játékoknál és szimulációknál törekedj a játszható alaphurokra (bemenet → frissítés → kirajzolás), az egyértelmű visszajelzésre és az újraindíthatóságra; sötét, felnőtt hangvételt drámai és történeti eszközökkel valósíts meg, a szolgáltató tartalmi szabályait betartva.${genreHint} A projekt nyelve: ${LANGS[p.lang].name}. ${LANG_RULES[p.lang] || ''}`;
+    const sys = wfSystemPrompt(p, st.settings.genre);
 
     set((s) => ({
       wfBusy: true,

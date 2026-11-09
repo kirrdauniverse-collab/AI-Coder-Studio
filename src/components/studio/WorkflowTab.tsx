@@ -15,7 +15,7 @@ import { extractCode } from '@/lib/studio/preview';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Plus, Square, Play, Trash2, Gamepad2, Eye, ChevronUp, ChevronDown, X } from 'lucide-react';
+import { Plus, Square, Play, Trash2, Gamepad2, Eye, ChevronUp, ChevronDown, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 
 const WF_STATUS: Record<string, [string, string]> = {
@@ -59,9 +59,10 @@ export default function WorkflowTab() {
 
       <div className="text-[10.5px] leading-snug text-zinc-500">
         A lépések sorban, automatikusan futnak; minden lépés kimenete kontextusként továbbadódik a következőnek. A futás a ■ Stop
-        gombbal bármikor megszakítható — a kész részeredmények megmaradnak. Hiba esetén a futás megáll. A már ✅ kész lépések
-        nem futnak újra; ha egy lépés szövegét vagy modelljét módosítod, az a lépés újrafut. Az eredmény a lépés alatt jelenik
-        meg, onnan illeszthető a szerkesztőbe.
+        gombbal bármikor megszakítható — a kész részeredmények megmaradnak. Hiba esetén a futás megáll, de a hibás lépés a
+        ↻ gombjával ÚJRAFUTTATHATÓ (előbb nyugodtan cserélj modellt vagy szolgáltatót) — vagy indítsd újra az Indítással, ami a
+        kész lépéseket átugorva onnan folytat. A ✅ kész lépések sem vesznek el: a ↻ gombjukkal ÚJRA GENERÁLHATÓK. Az eredmény a
+        lépés alatt jelenik meg, onnan illeszthető a szerkesztőbe.
       </div>
 
       {steps.length === 0 && (
@@ -81,6 +82,25 @@ export default function WorkflowTab() {
             <div className="flex items-center gap-1.5 mb-2 flex-wrap">
               <strong className="flex-1 text-[12px] text-zinc-200">{i + 1}. lépés</strong>
               <span className={`text-[10.5px] ${cls}`}>{label}</span>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={`size-6 ${s.status === 'error' ? 'text-amber-300 hover:text-amber-200' : 'text-zinc-400 hover:text-emerald-300'}`}
+                title={
+                  s.status === 'done'
+                    ? 'Újragenerálás — csak ez a lépés fut újra, a mostani eredmény cserélődik'
+                    : s.status === 'error'
+                      ? 'Újrafuttatás hiba után — előbb nyugodtan cserélj modellt vagy szolgáltatót'
+                      : 'Csak ez a lépés futtatása egyedileg'
+                }
+                disabled={wfBusy}
+                onClick={() => {
+                  if (s.status === 'done' && s.result && !confirm('Újragenerálom ezt a lépést? A mostani eredmény elvész.')) return;
+                  st.wfRunStep(s.id);
+                }}
+              >
+                <RotateCw className="size-3.5" />
+              </Button>
               <Button variant="ghost" size="icon" className="size-6 text-zinc-400" title="Lépés feljebb" onClick={() => st.wfMoveStep(s.id, -1)}>
                 <ChevronUp className="size-3.5" />
               </Button>
@@ -162,7 +182,12 @@ export default function WorkflowTab() {
                 </div>
               </div>
             )}
-            {s.error && <div className="text-[10.5px] text-rose-300 mt-1.5">{s.error}</div>}
+            {s.error && (
+              <div className="text-[10.5px] text-rose-300 mt-1.5">
+                {s.error}
+                <span className="block text-zinc-400 mt-0.5">Tipp: cserélj modellt vagy szolgáltatót fent, majd nyomd meg a ↻ gombot — csak ez a lépés fut újra.</span>
+              </div>
+            )}
           </div>
         );
       })}
