@@ -1,31 +1,54 @@
-# függőségek, build, futásidejű állapot
-node_modules/
-.next/
-out/
-dist/
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# környezet és titkok — SOHA nem kerülnek a repóba
-.env
-.env.*
+# dependencies
+node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
 *.pem
 
-# futásidejű adatok
-db/*.json
-db/*.db
-dev.log
-*.log
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
 
-# platform-specifikus (sandbox) mappák — nem része az appnak
-.zscripts/
-download/
-upload/
-skills/
-examples/
-tests/
-mini-services/
-Caddyfile
+# env files (can opt-in for committing if needed)
+.env*
 
-# rendszer
-.DS_Store
+# vercel
+.vercel
+
+
+# typescript
 *.tsbuildinfo
 next-env.d.ts
+local-*
+.claude
+.z-ai-config
+*.log
+dev.log
+dev.out.log
+test
+prompt
+
+server.log
+# Skills directory
+/skills/
