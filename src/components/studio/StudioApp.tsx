@@ -15,12 +15,13 @@ import PreviewPanel from './PreviewPanel';
 import AiPanel from './AiPanel';
 import StudioPanel from './StudioPanel';
 import SettingsDialog from './SettingsDialog';
+import IntegrationsDialog from './IntegrationsDialog';
 import { exportZip } from '@/lib/studio/exporters';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Bug, Download, FolderOpen, MessageCircle, Settings, X, Zap } from 'lucide-react';
+import { Bug, Download, FolderOpen, MessageCircle, Plug, Settings, X, Zap } from 'lucide-react';
 
 const VIEWS: { key: 'projects' | 'studio' | 'code' | 'preview' | 'ai'; label: string }[] = [
   { key: 'projects', label: 'Projektek' },
@@ -41,6 +42,7 @@ export default function StudioApp() {
   const busy = useStudio((s) => s.busy);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [intOpen, setIntOpen] = useState(false);
   const [errOpen, setErrOpen] = useState(false);
   const [errText, setErrText] = useState('');
   // Mobil: lebegő chatgomb + fölé nyíló chatablak, hogy kódolás közben is
@@ -74,13 +76,13 @@ export default function StudioApp() {
     <div className="h-screen flex flex-col bg-zinc-950 text-zinc-200 overflow-hidden">
       {/* Fejléc */}
       <header className="h-11 shrink-0 border-b border-zinc-800 bg-zinc-900/70 flex items-center gap-2 px-3">
-        <div className="flex items-center gap-1.5 font-bold text-[13px] text-emerald-400">
-          <Zap className="size-4" /> KÓDSTÚDIÓ
+        <div className="flex items-center gap-1.5 font-bold text-[13px] text-emerald-400 shrink-0">
+          <Zap className="size-4" /><span className="hidden sm:inline">KÓDSTÚDIÓ</span>
         </div>
         <input
           value={project?.name || ''}
           onChange={(e) => project && renameProject(project.id, e.target.value)}
-          className="w-24 sm:w-40 md:w-56 h-7 text-[12px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200"
+          className="w-20 sm:w-40 md:w-56 h-7 text-[12px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200 min-w-0"
           aria-label="Projekt neve"
           title="Projekt neve"
         />
@@ -120,6 +122,15 @@ export default function StudioApp() {
           onClick={() => setErrOpen(true)}
         >
           <Bug className="size-3.5" /><span className="hidden sm:inline ml-1">Hibajavítás</span>
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-7 text-[11.5px] px-2 text-zinc-400 hover:text-emerald-300"
+          title="Integrációk: GitHub szinkron és játékplatformok (Unity, Roblox, GameMaker, Steam…)"
+          onClick={() => setIntOpen(true)}
+        >
+          <Plug className="size-3.5" /><span className="hidden md:inline ml-1">Integrációk</span>
         </Button>
         <Button
           size="sm"
@@ -311,6 +322,9 @@ export default function StudioApp() {
 
       {/* Beállítások */}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+
+      {/* Integrációk: GitHub + játékplatformok */}
+      {intOpen && <IntegrationsDialog onClose={() => setIntOpen(false)} />}
 
       {/* Iteratív hibajavítás (ÚJ) */}
       <Dialog open={errOpen} onOpenChange={setErrOpen}>

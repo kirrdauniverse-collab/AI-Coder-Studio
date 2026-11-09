@@ -18,8 +18,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import {
   CircleHelp,
+  Package,
   Paperclip,
   RefreshCw,
+  RotateCw,
   Send,
   Sparkles,
   Square,
@@ -47,6 +49,8 @@ export default function AiPanel() {
   const settings = useStudio((s) => s.settings);
   const busy = useStudio((s) => s.busy);
   const send = useStudio((s) => s.send);
+  const retryChat = useStudio((s) => s.retryChat);
+  const resendAt = useStudio((s) => s.resendAt);
   const stopChat = useStudio((s) => s.stopChat);
   const clearChat = useStudio((s) => s.clearChat);
   const applyMsgAt = useStudio((s) => s.applyMsgAt);
@@ -70,6 +74,7 @@ export default function AiPanel() {
   const [phBusy, setPhBusy] = useState(false);
   const [atts, setAtts] = useState<ChatAttachmentInput[]>([]);
   const [testing, setTesting] = useState(false);
+  const [assetPick, setAssetPick] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const fileInRef = useRef<HTMLInputElement>(null);
 
@@ -151,6 +156,21 @@ export default function AiPanel() {
 
   const modelList = modelsOf(pid).slice();
   modelList.sort((a, b) => (infoOf(pid, b[0]).fav ? 1 : 0) - (infoOf(pid, a[0]).fav ? 1 : 0));
+
+  // Sikertelen válasz jelzése: ha az utolsó üzenet hibaüzenet (⚠️), ajánljuk
+  // az Ismétlés gombot — így egy meghiúsult AI-válasz nem kell kihagyni.
+  const lastMsg = project.chat[project.chat.length - 1];
+  const lastFailed = !busy && lastMsg && lastMsg.meta === 'notice';
+
+  // Asszet csatolása a következő üzenethez a projekt feltöltött tartalmaiból
+  const attachAsset = (name: string) => {
+    const a = project.assets.find((x) => x.name === name);
+    if (!a) return;
+    if (a.type === 'image') setAtts((prev) => [...prev, { kind: 'image', name: a.name, dataUrl: a.data }]);
+    else if (a.type === 'json' || a.type === 'text') setAtts((prev) => [...prev, { kind: 'text', name: a.name, text: String(a.data).slice(0, 20000) }]);
+    else setAtts((prev) => [...prev, { kind: 'binary', name: a.name }]);
+    toast.info('Csatolva: ' + a.name);
+  };
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-zinc-950">
@@ -315,6 +335,17 @@ export default function AiPanel() {
                         ⤵ Kód beillesztése
                       </Button>
                     )}
+                    {/* Kérés újraküldése: egy korábbi saját kérés ↻-vel újra indítható */}
+                    {m.role === 'user' && (
+                      <button
+                        className="text-[10px] text-zinc-500 hover:text-emerald-300 inline-flex items-center gap-1 disabled:opacity-40"
+                        title="Ez a kérés újra elküldve az aktuális modellhez"
+                        disabled={busy}
+                        onClick={() => resendAt(i)}
+                      >
+                        <RotateCw className="size-3" /> Újra
+                      </button>
+                    )}
                     {m.meta && m.meta !== 'notice' && <span className="text-[10px] text-zinc-600">{m.meta}</span>}
                   </div>
                 </>
@@ -322,6 +353,15 @@ export default function AiPanel() {
             </div>
           );
         })}
+        {/* AI-munka ismétlése, ha a válasz meghiúsult — a hibát nem kell kihagyni */}
+        {lastFailed && (
+          <div className="border border-amber-500/40 bg-amber-500/10 rounded-lg px-3 py-2 flex items-center gap-2">
+            <span className="text-[11px] text-amber-200 flex-1">A legutóbbi AI-válasz nem érkezett meg. Próbáld újra — modellt/szolgáltatót cserélhetsz előbb fent.</span>
+            <Button size="sm" className="h-7 text-[11px] bg-amber-500 hover:bg-amber-400 text-amber-950 font-semibold" onClick={() => retryChat()}>
+              <RotateCw className="size-3 mr-1" /> Ismétlés
+            </Button>
+          </div>
+        )}
         {busy && <div className="text-[11px] text-emerald-400 animate-pulse">Az AI gondolkodik…</div>}
         <div ref={chatEndRef} />
       </div>
@@ -357,6 +397,27 @@ export default function AiPanel() {
         </div>
       )}
 
+      {/* Saját tartalom (asszet) választó */}
+      {assetPick && project.assets.length > 0 && (
+        <div className="mx-2 mb-1.5 p-2 bg-zinc-900 border border-zinc-700 rounded">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[10.5px] text-zinc-400">Saját tartalmak — kattints a csatoláshoz (kép a látó modelleknek küldhető):</span>
+            <button className="text-zinc-500 hover:text-zinc-300 text-xs" onClick={() => setAssetPick(false)}>×</button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+            {project.assets.map((a) => (
+              <button
+                key={a.id}
+                className="inline-flex items-center gap-1 text-[10.5px] bg-zinc-950 border border-zinc-700 hover:border-emerald-500/60 rounded px-1.5 py-1 text-zinc-300"
+                onClick={() => attachAsset(a.name)}
+              >
+                {a.type === 'image' ? '🖼' : a.type === 'audio' ? '🎵' : '📄'} {a.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Bemenet */}
       <div className="p-2 border-t border-zinc-800">
         <div className="flex items-end gap-1.5">
@@ -377,6 +438,21 @@ export default function AiPanel() {
             <input ref={fileInRef} type="file" multiple className="hidden" onChange={(e) => onFiles(e.target.files)} />
             <Button variant="ghost" size="icon" className="size-7 text-zinc-400 hover:text-zinc-200" title="Fájl csatolása (szöveg/kép)" onClick={() => fileInRef.current?.click()}>
               <Paperclip className="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`size-7 ${assetPick ? 'text-emerald-300' : 'text-zinc-400 hover:text-zinc-200'}`}
+              title="Saját tartalom csatolása a projekt feltöltött asszetei közül"
+              onClick={() => {
+                if (!project.assets.length) {
+                  toast.info('Még nincs feltöltött tartalom — a 🎨 Studio → 📦 Asszetek fülön tudsz képet, hangot, JSON-t feltölteni');
+                  return;
+                }
+                setAssetPick((v) => !v);
+              }}
+            >
+              <Package className="size-4" />
             </Button>
             <Button variant="ghost" size="icon" className="size-7 text-zinc-400 hover:text-amber-300" title="Prompt-segéd: javítja a kérésedet — a Műfaj választóhoz igazodva" onClick={doImprove} disabled={phBusy}>
               <Sparkles className="size-4" />

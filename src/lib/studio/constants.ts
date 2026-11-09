@@ -269,10 +269,70 @@ if (e.key==='ArrowRight') dir={x:1,y:0};
   ],
 };
 
-// Workflow — 4 lépéses játékfejlesztési sablon (a futtatókörnyezet tölti be a szolgáltatóval)
-export const GAME_PRESET_PROMPTS = [
-  'Tervezés: vázold fel a játék koncepcióját röviden — műfaj, fő játékmenet, képernyők/HUD, ellenfél- vagy rendszerviselkedés, nehézségi ív. Még ne kódot adj, csak tömör tervet.',
-  'A terv alapján készítsd el a játszható alapváltozatot egyetlen fájlban: játék-hurok, bemenetek, fő logika, pontszám és újraindítás.',
-  'Told tovább az előző kódot: grafikai csiszolás, animáció vagy hangjelzés, nehézségi ív finomítása és rövid súgóképernyő. Add meg a teljes frissített fájlt.',
-  'Végső átvizsgálás: javítsd a hibákat, optimalizálj, ellenőrizd a mobilos vezérlést is, és add meg a kész, teljes fájlt rövid változáslistával.',
-];
+// Workflow — lépéssor-sablonok („gyártósorok”). A `task` jelzi, milyen típusú
+// modell a legjobb az adott lépéshez — a betöltéskor a Kódstúdió automatikusan
+// megpróbál ilyet kiosztani a jelenlegi szolgáltató modelljei közül (kiosztás).
+export interface PipelineStep { prompt: string; task?: 'text' | 'code' | 'vision' }
+export interface PipelineDef { id: string; name: string; emoji: string; desc: string; steps: PipelineStep[] }
+
+export const PIPELINES: Record<string, PipelineDef> = {
+  teljes: {
+    id: 'teljes',
+    name: 'Teljes játékgyártósor',
+    emoji: '🏭',
+    desc: 'A teljes fejlesztés 9 lépésben: ötlet → tervezés → feladatbontás → kiosztás → sztori → grafika → zene/hang → kódolás → illesztés és teszt.',
+    steps: [
+      { prompt: 'ÖTLET: javasolj 3 különböző, eredeti játékötletet rövid leírással (műfaj, játékmenet, mi teszi különlegessé). Válaszd ki a legjobbat, és indokold egy-két mondattal. Még NE kódolj és NE tervezz részletesen.', task: 'text' },
+      { prompt: 'TERVEZÉS: az előző lépésben választott ötletből készíts koncepciót: műfaj, játékmenet-hurok (input → frissítés → kirajzolás), képernyők és HUD elemei, vezérlés billentyűzeten ÉS mobilon (érintés), nehézségi ív, győzelmi/veszteségfeltétel. Terv legyen, ne kód.', task: 'text' },
+      { prompt: 'FELADATOKRA BONTÁS: a tervet bontsd konkrét, sorrendezett feladatlistára (5–10 feladat). Feladatonként: mit kell elkészíteni, milyen típusú munka (terv / sztori / grafika / zene-hang / kódolás / teszt), és becsült nagyság (kis/közepes/nagy).', task: 'text' },
+      { prompt: 'FELADATOK KIOSZTÁSA: a feladatlistához rendelj „szerepkört” és megfelelő modelltípust minden feladathoz (szöveges modell, kódmodell, látó modell, képgenerátor), és sorold fel, hogy a következő lépésekben (sztori, grafika, zene, kódolás, teszt) melyik feladat melyik lépésben készül el. Rövid, táblázatszerű összefoglalót adj.', task: 'text' },
+      { prompt: 'SZTORI: írd meg a játék lényegét/történetét: világ, főszereplő, konfliktus, cél, befejezés. Adj 3–5 jelenetvázlatot, és ha alkalmas, rövid párbeszéd- vagy narrációvázlatokat. A hangvétel legyen sötét, felnőtt, drámai eszközökkel — a szolgáltató tartalmi szabályain belül. Ha a projektben vannak feltöltött tartalmak, hivatkozz rájuk név szerint.', task: 'text' },
+      { prompt: 'GRAFIKAI ELEMEK: terverd el a vizuális megjelenést: színpaletta konkrét hex-kódokkal, karakter/sprite-leírások, háttér, HUD stílus, animáció-lista. Adj canvas/CSS alapú vektoros vagy procedurális megoldásokat kódrészletként, és ha képgenerátor is rendelkezésre áll, adj rövid képpromptokat is.', task: 'text' },
+      { prompt: 'ZENE ÉS HANGOK: tervezd meg a hangzásvilágot, és adj futtatható WebAudio kódot: rövid procedurális hangok (ugrás, pontszerzés, találat, veszteség) és egy egyszerű, loop-olható chiptune háttérdallam. Ne külső fájlt adj, hanem JS-ben generált hangot.', task: 'code' },
+      { prompt: 'KÓDOLÁS: az összes eddigi eredmény (terv, feladatlista, sztori, grafika, hangok) alapján írd meg a TELJES, futtatható játékot EGYETLEN HTML fájlban (CSS és JS beágyazva). A grafikai terv színeit és a hanggenerátort építsd be. A játék fusson asztalon ÉS mobilon, legyen pontszám, újraindítás és érthető visszajelzés.', task: 'code' },
+      { prompt: 'ILLESZTÉS ÉS TESZT: nézd át az előző lépésben készült kódot hibakereső szemmel: fut-e a játék, kezelhető-e mobilon is (érintés), van-e újraindítás, kezelje-e a hibás bemenetet, nem törik-e el gyors billentyűzet-érintésnél. Javíts minden problémát, és add meg a VÉGLEGES teljes fájlt, majd rövid teszt-leírást (mit és hogyan ellenőrizzünk).', task: 'code' },
+    ],
+  },
+  gyors: {
+    id: 'gyors',
+    name: 'Gyors prototípus',
+    emoji: '⚡',
+    desc: '4 lépés: terv → játszható alap → csiszolás → végső átvizsgálás.',
+    steps: [
+      { prompt: 'Tervezés: vázold fel a játék koncepcióját röviden — műfaj, fő játékmenet, képernyők/HUD, ellenfél- vagy rendszerviselkedés, nehézségi ív. Még ne kódot adj, csak tömör tervet.', task: 'text' },
+      { prompt: 'A terv alapján készítsd el a játszható alapváltozatot egyetlen fájlban: játék-hurok, bemenetek, fő logika, pontszám és újraindítás.', task: 'code' },
+      { prompt: 'Told tovább az előző kódot: grafikai csiszolás, animáció vagy hangjelzés, nehézségi ív finomítása és rövid súgóképernyő. Add meg a teljes frissített fájlt.', task: 'code' },
+      { prompt: 'Végső átvizsgálás: javítsd a hibákat, optimalizálj, ellenőrizd a mobilos vezérlést is, és add meg a kész, teljes fájlt rövid változáslistával.', task: 'code' },
+    ],
+  },
+  kaland: {
+    id: 'kaland',
+    name: 'Kaland / sztori-fókusz',
+    emoji: '📖',
+    desc: '6 lépés sztori-vezérelt játékhoz: ötlet, világ, jelenetek, hangok, kód, teszt.',
+    steps: [
+      { prompt: 'ÖTLET ÉS MŰFAJ: javasolj egy sztori-vezérelt kaland ötletet (állapotgépes jelenetek, tárgyak, döntések következményei). Indokold röviden.', task: 'text' },
+      { prompt: 'VILÁG ÉS HÁTTÉRTÖRTÉNET: építsd fel a világot: helyszínek, karakterek, konfliktus, időszak. Sötét, felnőtt hangnem, drámai eszközökkel.', task: 'text' },
+      { prompt: 'JELENETEK ÉS DÖNTÉSEK: írj 6–8 jelenetet szöveggel és 2-3 döntési opcióval, következményekkel; jelöld a jelenetek közti átvezetéseket.', task: 'text' },
+      { prompt: 'HANGULAT: adj WebAudio alapú hangokkal (járás, fordulat, befejezés) és szín-paletta/UI stílus javaslattal.', task: 'code' },
+      { prompt: 'KÓDOLÁS: a jelenetstruktúra alapján írd meg a teljes, futtatható kalandjátékot egyetlen HTML fájlban (jelenet-állapotgép, leltár, mentés-export), benne a hangokkal.', task: 'code' },
+      { prompt: 'TESZT: futás végigkövetése, hibajavítás, mobilon is kattintható legyen; add meg a végleges fájlt és rövid tesztlistát.', task: 'code' },
+    ],
+  },
+  alkalmazas: {
+    id: 'alkalmazas',
+    name: 'Alkalmazás gyártósor',
+    emoji: '📱',
+    desc: '5 lépés nem-játék alkalmazáshoz: ötlet, funkciólista, UI-terv, kódolás, teszt.',
+    steps: [
+      { prompt: 'ÖTLET: foglald össze, mit csináljon az alkalmazás; javasolj 2-3 változatot, válassz egyet, indokold.', task: 'text' },
+      { prompt: 'FUNKCIÓLISTA: sorold fel a fő funkciókat prioritással (alap / jó / extra), és rögzítsd az adatmodellt (milyen adatokat kezel az app).', task: 'text' },
+      { prompt: 'UI/UX TERV: vázold fel a képernyőket szövegesen (elemek, elrendezés, állapotok), mobilon és asztalon is használhatóan; adj színpalettát.', task: 'text' },
+      { prompt: 'KÓDOLÁS: a funkciólista és UI-terv alapján írd meg a teljes alkalmazást (HTML fájl vagy a projekt nyelvéhez illő kódblokkok útvonallal).', task: 'code' },
+      { prompt: 'TESZT: ellenőrzőlista alapján nézd át az appot (hibás bemenet, mobilon használhatóság), javíts, add meg a végleges kódot.', task: 'code' },
+    ],
+  },
+};
+
+// Workflow — régi 4 lépéses játéksablon (kompatibilitás: a 'gyors' pipeline-)
+export const GAME_PRESET_PROMPTS: string[] = PIPELINES.gyors.steps.map((s) => s.prompt);

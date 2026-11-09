@@ -9,13 +9,14 @@
  * - Eredmény megjelenítése lépésenként; „⤵ Kód a szerkesztőbe” gombbal
  *   az utolsó kódblokk a szerkesztőbe illeszthető. */
 
+import { useState } from 'react';
 import { useStudio } from '@/lib/studio/store';
-import { PROVIDERS } from '@/lib/studio/constants';
+import { PIPELINES, PROVIDERS } from '@/lib/studio/constants';
 import { extractCode } from '@/lib/studio/preview';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Plus, Square, Play, Trash2, Gamepad2, Eye, ChevronUp, ChevronDown, X, RotateCw } from 'lucide-react';
+import { Plus, Square, Play, Trash2, Factory, Eye, ChevronUp, ChevronDown, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 
 const WF_STATUS: Record<string, [string, string]> = {
@@ -30,6 +31,8 @@ export default function WorkflowTab() {
   const project = useStudio((s) => s.projects.find((p) => p.id === s.activeId));
   const wfBusy = useStudio((s) => s.wfBusy);
   const st = useStudio();
+  const [presetId, setPresetId] = useState('teljes');
+  const preset = PIPELINES[presetId];
 
   if (!project) return null;
   const wf = project.workflow;
@@ -42,8 +45,30 @@ export default function WorkflowTab() {
         <Button size="sm" variant="outline" className="h-7 text-[11px] border-zinc-700 text-zinc-300" onClick={() => st.wfAddStep()}>
           <Plus className="size-3.5 mr-1" /> Lépés
         </Button>
-        <Button size="sm" variant="outline" className="h-7 text-[11px] border-zinc-700 text-zinc-300" onClick={() => { if (confirm('A 🎮 Játék sablon 4 lépést tölt be (terv → játszható alap → csiszolás → végső átvizsgálás). A meglévő lépések cserélődnek. Folytatod?')) st.wfPresetGame(); }} title="Tipikus játékfejlesztési lépéssor beszúrása">
-          <Gamepad2 className="size-3.5 mr-1" /> Játék sablon
+        {/* Gyártósor-sablonok: a teljes 9-lépéses folyamat és fókuszált változatok */}
+        <Select value={presetId} onValueChange={setPresetId} aria-label="Gyártósor sablon">
+          <SelectTrigger className="h-7 text-[11px] w-[220px] bg-zinc-900 border-zinc-700" title="Kész lépéssor betöltése — a kiosztás lépésenként modellt választ">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.values(PIPELINES).map((p) => (
+              <SelectItem key={p.id} value={p.id} className="text-[11px]">
+                {p.emoji} {p.name} ({p.steps.length} lépés)
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 text-[11px] border-zinc-700 text-zinc-300"
+          onClick={() => {
+            if (steps.length && !confirm('A „' + preset.name + '” ' + preset.steps.length + ' lépést tölt be, a meglévő lépések cserélődnek. Folytatod?')) return;
+            st.wfApplyPreset(presetId);
+          }}
+          title={preset.desc}
+        >
+          <Factory className="size-3.5 mr-1" /> Betöltés
         </Button>
         <div className="flex-1" />
         <Button size="sm" className="h-7 text-[11px] bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold" disabled={wfBusy} onClick={() => st.wfRun()}>
@@ -58,16 +83,18 @@ export default function WorkflowTab() {
       </div>
 
       <div className="text-[10.5px] leading-snug text-zinc-500">
-        A lépések sorban, automatikusan futnak; minden lépés kimenete kontextusként továbbadódik a következőnek. A futás a ■ Stop
-        gombbal bármikor megszakítható — a kész részeredmények megmaradnak. Hiba esetén a futás megáll, de a hibás lépés a
-        ↻ gombjával ÚJRAFUTTATHATÓ (előbb nyugodtan cserélj modellt vagy szolgáltatót) — vagy indítsd újra az Indítással, ami a
-        kész lépéseket átugorva onnan folytat. A ✅ kész lépések sem vesznek el: a ↻ gombjukkal ÚJRA GENERÁLHATÓK. Az eredmény a
-        lépés alatt jelenik meg, onnan illeszthető a szerkesztőbe.
+        <b className="text-zinc-400">Gyártósor:</b> {preset.emoji} {preset.name} — {preset.desc} A lépések sorban, automatikusan futnak;
+        minden lépés kimenete kontextusként továbbadódik a következőnek. A futás a ■ Stop gombbal bármikor megszakítható — a
+        kész részeredmények megmaradnak. Hiba esetén a futás megáll, de a hibás lépés a ↻ gombjával ÚJRAFUTTATHATÓ (előbb
+        nyugodtan cserélj modellt vagy szolgáltatót) — vagy indítsd újra az Indítással, ami a kész lépéseket átugorva onnan
+        folytat. A ✅ kész lépések sem vesznek el: a ↻ gombjukkal ÚJRA GENERÁLHATÓK. Az eredmény a lépés alatt jelenik meg,
+        onnan illeszthető a szerkesztőbe. A feltöltött saját tartalmak (asszetek) minden lépésben megjelennek az AI felé.
       </div>
 
       {steps.length === 0 && (
         <div className="text-[11.5px] text-zinc-500 border border-dashed border-zinc-800 rounded-lg p-4 text-center">
-          Még nincs lépés. Adj hozzá egyet a „+ Lépés” gombbal, vagy használd a 🎮 Játék sablont.
+          Még nincs lépés. Adj hozzá egyet a „+ Lépés” gombbal, vagy válassz gyártósort és nyomd a Betöltés gombot
+          (a 🏭 Teljes játékgyártósor a teljes 9-lépéses folyamatot tartalmazza).
         </div>
       )}
 

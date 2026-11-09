@@ -6,7 +6,8 @@
 
 import { useState } from 'react';
 import { useStudio } from '@/lib/studio/store';
-import { LANGS, TEMPLATES } from '@/lib/studio/constants';
+import { LANGS } from '@/lib/studio/constants';
+import { GAME_TEMPLATES } from '@/lib/studio/game-templates';
 import type { LangKey } from '@/lib/studio/types';
 import { exportZip } from '@/lib/studio/exporters';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { FilePlus2, Trash2, Pencil, Download, PlayCircle } from 'lucide-react';
+import { FilePlus2, Trash2, Pencil, Download, PlayCircle, Search, Gamepad2 } from 'lucide-react';
 
 export default function ProjectsView() {
   const projects = useStudio((s) => s.projects);
@@ -28,6 +29,15 @@ export default function ProjectsView() {
   const [lang, setLang] = useState<LangKey>('html');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState('');
+  const [tQuery, setTQuery] = useState('');
+  const [tKind, setTKind] = useState<'mind' | 'jatek' | 'app'>('mind');
+  const newFromTemplate = useStudio((s) => s.newFromTemplate);
+
+  const tHit = GAME_TEMPLATES.filter(
+    (t) =>
+      (tKind === 'mind' || t.kind === tKind) &&
+      (t.name + ' ' + t.desc).toLowerCase().includes(tQuery.toLowerCase())
+  );
 
   const create = () => {
     newProject(name.trim() || 'Új projekt', lang);
@@ -70,6 +80,60 @@ export default function ProjectsView() {
           </Button>
         </CardContent>
       </Card>
+
+      {/* ————— Sablon-galéria ————— */}
+      <div className="mb-6">
+        <div className="flex items-center gap-2 mb-2 flex-wrap">
+          <h3 className="text-[15px] font-semibold text-zinc-100 flex items-center gap-1.5">
+            <Gamepad2 className="size-4 text-emerald-400" /> Előre elkészített sablonok ({GAME_TEMPLATES.length})
+          </h3>
+          <Badge variant="secondary" className="bg-zinc-800 text-zinc-300">egy kattintás — azonnal futtatható</Badge>
+          <div className="flex-1" />
+          <div className="relative">
+            <Search className="size-3.5 absolute left-2 top-2.5 text-zinc-500" />
+            <Input
+              value={tQuery}
+              onChange={(e) => setTQuery(e.target.value)}
+              placeholder="Sablon keresése…"
+              className="h-8 w-44 pl-7 text-[11.5px] bg-zinc-950 border-zinc-700"
+              aria-label="Sablon keresése"
+            />
+          </div>
+          <div className="flex rounded-lg border border-zinc-700 overflow-hidden">
+            {(['mind', 'jatek', 'app'] as const).map((k) => (
+              <button
+                key={k}
+                onClick={() => setTKind(k)}
+                className={`px-2.5 h-8 text-[11px] ${tKind === k ? 'bg-emerald-500 text-emerald-950 font-semibold' : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'}`}
+              >
+                {k === 'mind' ? 'Mind' : k === 'jatek' ? '🎮 Játék' : '📱 App'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2">
+          {tHit.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => newFromTemplate(t)}
+              className="text-left rounded-lg border border-zinc-800 bg-zinc-900/60 hover:border-emerald-500/50 hover:bg-zinc-900 transition-colors p-3 group"
+              title={t.desc}
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-[20px]">{t.emoji}</span>
+                <strong className="text-[12.5px] text-zinc-100 group-hover:text-emerald-300">{t.name}</strong>
+              </div>
+              <div className="text-[10.5px] text-zinc-500 leading-snug line-clamp-2">{t.desc}</div>
+              <div className="text-[9.5px] text-emerald-500/80 mt-1 font-semibold">+ Új projekt ebből →</div>
+            </button>
+          ))}
+          {tHit.length === 0 && (
+            <div className="col-span-full text-[11.5px] text-zinc-500 border border-dashed border-zinc-800 rounded-lg p-4 text-center">
+              Nincs ilyen nevű sablon — próbáld másképp, vagy hozz létre üres projektet fent.
+            </div>
+          )}
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {projects.map((p) => {
@@ -180,8 +244,8 @@ export default function ProjectsView() {
       </div>
 
       <p className="text-xs text-zinc-600 mt-6">
-        Sablonok: minden új projekt egy futtató-minimál tartalommal indul ({Object.keys(TEMPLATES).length} nyelvhez kész sablon) —
-        a Studio panelen komponensek, jelenetek és Workflow-lépéssor is adható hozzá.
+        Üres projekthez a fenti név + nyelv mező indít (a sablonok a listából kattinthatók); a Studio panelen komponensek,
+        jelenetek, Workflow-lépéssor és GitHub-szinkron is elérhető.
       </p>
     </div>
   );

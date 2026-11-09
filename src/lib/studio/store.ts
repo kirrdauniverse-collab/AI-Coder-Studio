@@ -7,13 +7,22 @@ import { create } from 'zustand';
 import {
   COMP_TEMPLATES,
   GENRES,
-  GAME_PRESET_PROMPTS,
+  PIPELINES,
   LANG_RULES,
   LANGS,
   PROVIDERS,
   SCENE_TEMPLATES,
   TEMPLATES,
 } from './constants';
+import type { PipelineStep } from './constants';
+import {
+  ghCfg,
+  ghPullDir,
+  ghPushFiles,
+  ghToken,
+} from './github';
+import { PLATFORMS } from './integrations';
+import type { GameTemplate } from './game-templates';
 import {
   loadActiveId,
   loadDynModels,
@@ -28,11 +37,13 @@ import {
   uid,
 } from './storage';
 import { callProvider, fallbackOrder, fetchModels } from './ai';
+import type { ChatMessage } from './ai';
 import { LANG_MAP } from './preview';
 import {
   loadSessionFromServer,
   saveSessionToServer,
 } from './exporters';
+import type { SettingsLike } from './exporters';
 import type {
   Asset,
   ChatMsg,
@@ -84,6 +95,8 @@ interface StudioState {
   curFile: () => ProjectFile | undefined;
 
   newProject: (name: string, lang: LangKey) => void;
+  /** Sablonból (játék/alkalmazás) új projekt — a sablon kódja a fő fájlba kerül. */
+  newFromTemplate: (t: GameTemplate) => void;
   deleteProject: (id: string) => void;
   renameProject: (id: string, name: string) => void;
   switchTo: (id: string) => void;
@@ -98,6 +111,10 @@ interface StudioState {
   applyCode: (code: string, langHint?: string) => boolean;
 
   send: (text: string, atts: ChatAttachmentInput[]) => Promise<void>;
+  /** Sikertelen AI-válasz ismétlése: a legutóbbi kérés újrafuttatása. */
+  retryChat: () => Promise<void>;
+  /** Egy korábbi saját kérés újraküldése (↻ gomb a chatben). */
+  resendAt: (i: number) => Promise<void>;
   applyMsgAt: (i: number) => void;
   stopChat: () => void;
   clearChat: () => void;
@@ -112,6 +129,8 @@ interface StudioState {
   wfUpdStep: (id: string, field: 'prompt' | 'model', v: string) => void;
   wfSetStepProvider: (id: string, pid: string) => void;
   wfPresetGame: () => void;
+  /** Gyártósor-sablon betöltése; lépésenként automatikus modellkiosztással. */
+  wfApplyPreset: (pipelineId: string) => void;
   wfClearSteps: () => void;
   wfStop: () => void;
   wfRun: () => Promise<void>;
@@ -128,6 +147,10 @@ interface StudioState {
   addScene: (type: 'story' | 'game' | 'ui') => void;
   delScene: (id: string) => void;
   updateScene: (id: string, data: unknown) => void;
+
+  // Integrációk
+  githubPush: () => Promise<void>;
+  githubPull: () => Promise<void>;
 
   // Beállítások
   setProvider: (pid: string) => void;
@@ -156,10 +179,26 @@ let wfCtl: AbortController | null = null;
 
 /* Közös rendszerprompt a Workflow lépésekhez — a teljes futás (wfRun) és az
  * egyedi lépés-újrafuttatás (wfRunStep) UGYANEZT használja, hogy az
- * eredmények konzisztensek legyenek egymással. */
-function wfSystemPrompt(p: Project, genre: string): string {
+ * eredmények konzisztensek legyenek egymással. A célplatform-szabályokat
+ * (pl. Roblox → Luau) is ide építjük be. */
+function platformHint(platform: string): string {
+  const def = PLATFORMS[platform];
+  if (!def || def.id === 'web') return '';
+  return '\nCélplatform: ' + def.name + '. ' + def.aiRules;
+}
+
+/* Feltöltött tartalmak leltára — a chat és a workflow is megkapja, hogy a
+ * modellek tudjanak a saját képekről/hangokról/szöveges erőforrásokról. */
+function assetInventory(p: Project): string {
+  if (!p.assets.length) return '';
+  return '\n\nA projekt feltöltött tartalmai (használd őket, ahol releváns): ' +
+    p.assets.map((a) => a.name + ' (' + a.type + (a.size ? ', ~' + Math.max(1, Math.round(a.size / 1024)) + ' KB' : '') + ')').join('; ') +
+    '.';
+}
+
+function wfSystemPrompt(p: Project, genre: string, platform: string): string {
   const genreHint = genre && GENRES[genre] ? '\nMűfaji irány: ' + GENRES[genre] : '';
-  return `Te a Kódstúdió Workflow asszisztense vagy: egy nagyobb feladatot több lépésben valósítasz meg, a korábbi lépések eredményére építve. Magyarul válaszolj. Ha a lépés kódot igényel, a teljes, futtatható fájlt add egyetlen kódblokkban, a nyelv jelölésével (pl. \`\`\`html). Ne ismételd szó szerint a korábbi lépések szövegét; röviden indokold, mit változtattál. Játékoknál és szimulációknál törekedj a játszható alaphurokra (bemenet → frissítés → kirajzolás), az egyértelmű visszajelzésre és az újraindíthatóságra; sötét, felnőtt hangvételt drámai és történeti eszközökkel valósíts meg, a szolgáltató tartalmi szabályait betartva.${genreHint} A projekt nyelve: ${LANGS[p.lang].name}. ${LANG_RULES[p.lang] || ''}`;
+  return `Te a Kódstúdió Workflow asszisztense vagy: egy nagyobb feladatot több lépésben valósítasz meg, a korábbi lépések eredményére építve. Magyarul válaszolj. Ha a lépés kódot igényel, a teljes, futtatható fájlt add egyetlen kódblokkban, a nyelv jelölésével (pl. \`\`\`html). Ne ismételd szó szerint a korábbi lépések szövegét; röviden indokold, mit változtattál. Játékoknál és szimulációknál törekedj a játszható alaphurokra (bemenet → frissítés → kirajzolás), az egyértelmű visszajelzésre és az újraindíthatóságra; sötét, felnőtt hangvételt drámai és történeti eszközökkel valósíts meg, a szolgáltató tartalmi szabályait betartva.${genreHint} A projekt nyelve: ${LANGS[p.lang].name}. ${LANG_RULES[p.lang] || ''}${platformHint(platform)}`;
 }
 
 function newProjectObj(name: string, lang: LangKey): Project {
@@ -261,6 +300,15 @@ export const useStudio = create<StudioState>((set, get) => ({
     set((s) => ({ projects: [...s.projects, p], activeId: p.id, view: 'code' }));
     get().persist();
     toast.success('Új projekt létrehozva');
+  },
+
+  newFromTemplate(t) {
+    const p = newProjectObj(t.name, t.lang);
+    p.files[0].code = t.code;
+    set((s) => ({ projects: [...s.projects, p], activeId: p.id, view: 'code' }));
+    get().persist();
+    get().refreshPreview();
+    toast.success('„' + t.name + '” sablonból új projekt — azonnal játszható/kipróbálható');
   },
 
   deleteProject(id) {
@@ -458,11 +506,11 @@ export const useStudio = create<StudioState>((set, get) => ({
     const genreHint = st.settings.genre && GENRES[st.settings.genre] ? '\nMűfaji irány: ' + GENRES[st.settings.genre] : '';
     const main = p.files.find((f) => f.id === p.activeFileId) || p.files[0];
     const sys = `Te egy programozó-asszisztens vagy egy böngészőben futó fejlesztőkörnyezetben (Kódstúdió). Magyarul válaszolj. Ha kódot kell adnod, MINDIG a teljes fájlt add egyetlen kódblokkban, a nyelv megjelölésével (pl. \`\`\`html). Ha több fájl kell, minden kódblokk nyelve után álljon a fájl útvonala (pl. \`\`\`tsx app/page.tsx). Röviden magyarázd el a változtatást. A projekt nyelve: ${LANGS[p.lang].name}. ${LANG_RULES[p.lang] || ''}
-Játékoknál és szimulációknál törekedj a játszható alaphurokra (bemenet → frissítés → kirajzolás), az egyértelmű visszajelzésre és az újraindíthatóságra; sötét, felnőtt hangvételt drámai és történeti eszközökkel valósíts meg, a szolgáltató tartalmi szabályait betartva.${genreHint}
+Játékoknál és szimulációknál törekedj a játszható alaphurokra (bemenet → frissítés → kirajzolás), az egyértelmű visszajelzésre és az újraindíthatóságra; sötét, felnőtt hangvételt drámai és történeti eszközökkel valósíts meg, a szolgáltató tartalmi szabályait betartva.${genreHint}${platformHint(st.settings.platform)}
 Jelenlegi fájl (${main?.name || 'fajl'}):
 \`\`\`${p.lang}
 ${main?.code || ''}
-\`\`\``;
+\`\`\`${assetInventory(p)}`;
 
     const past = p.chat
       .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.meta !== 'notice')
@@ -499,7 +547,7 @@ ${main?.code || ''}
     try {
       for (const model of order) {
         try {
-          const reply = await callProvider(pid, model, history, chatCtl.signal);
+          const reply = await callProvider(pid, model, history as ChatMessage[], chatCtl.signal);
           set((s) => ({
             projects: s.projects.map((pp) =>
               pp.id === p.id
@@ -544,6 +592,39 @@ ${main?.code || ''}
       const pp = get().cur();
       if (pp && pp.chat.length) get().applyMsgAt(pp.chat.length - 1);
     }
+  },
+
+  async resendAt(i: number) {
+    const p = get().cur();
+    if (!p || get().busy) return;
+    const m = p.chat[i];
+    if (!m || m.role !== 'user' || m.meta === 'notice') return;
+    await get().send(m.content, []);
+  },
+
+  // Sikertelen AI-válasz ismétlése: a legutóbbi kérést újrafuttatjuk.
+  // A hibaüzenetek (⚠️) és a hibát megelőző kérés törlésre kerülnek, majd
+  // a kérés újra megy a választott (esetleg cserélt) modellhez.
+  async retryChat() {
+    const p = get().cur();
+    if (!p || get().busy) return;
+    let lastIdx = -1;
+    for (let i = p.chat.length - 1; i >= 0; i--) {
+      if (p.chat[i].role === 'user' && p.chat[i].meta !== 'notice') {
+        lastIdx = i;
+        break;
+      }
+    }
+    if (lastIdx === -1) {
+      toast.warning('Nincs korábbi kérés, amit meg lehetne ismételni');
+      return;
+    }
+    const text = p.chat[lastIdx].content;
+    // a kérés utáni hibaüzenetek és maga a kérés eltávolítása, majd újraküldés
+    const chat = p.chat.filter((m, i) => !(i === lastIdx || (i > lastIdx && m.meta === 'notice')));
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, chat } : pp)) }));
+    get().persist();
+    await get().send(text, []);
   },
 
   applyMsgAt(i: number) {
@@ -705,30 +786,46 @@ ${main?.code || ''}
   },
 
   wfPresetGame() {
+    get().wfApplyPreset('gyors');
+  },
+
+  // Gyártósor betöltése: a lépésekhez automatikusan modellt osztunk ki —
+  // a lépés `task` típusához (text/code/vision) illő modellt választunk a
+  // jelenlegi szolgáltató listájából, ha van ilyen. Ez a „kiosztás” mechanizmusa.
+  wfApplyPreset(pipelineId) {
     const p = get().cur();
     if (!p) return;
+    const pl = PIPELINES[pipelineId];
+    if (!pl) return;
     const wf = get().wfEnsure();
     if (wf.running) {
       toast.warning('Futás közben a sablon nem tölthető be');
       return;
     }
     const st = get();
-    const steps: WfStep[] = GAME_PRESET_PROMPTS.map((prompt) => ({
+    const pid = st.settings.provider;
+    const assignModel = (task?: PipelineStep['task']): string => {
+      const base = st.getModel(pid);
+      if (!task) return base;
+      const hit = st.modelsOf(pid).find((m) => m[2] === task);
+      return hit ? hit[0] : base;
+    };
+    const steps: WfStep[] = pl.steps.map((s) => ({
       id: uid(),
-      prompt,
-      pid: st.settings.provider,
-      model: st.getModel(st.settings.provider),
+      prompt: s.prompt,
+      pid,
+      model: assignModel(s.task),
       status: 'pending',
       result: '',
       error: '',
-      meta: '',
+      meta: s.task ? '🎯 ' + (s.task === 'code' ? 'kódmodell' : s.task === 'vision' ? 'látó modell' : 'szöveges modell') : '',
     }));
     set((s) => ({
       projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { steps, running: false } } : pp)),
       studioTab: 'workflow',
     }));
     get().persist();
-    toast.success('Játék lépéssor betöltve (4 lépés)');
+    toast.success(pl.emoji + ' ' + pl.name + ' betöltve: ' + steps.length + ' lépés (modellkiosztással)');
   },
 
   wfClearSteps() {
@@ -767,7 +864,7 @@ ${main?.code || ''}
       toast.warning('A lépéshez előbb írj feladatot');
       return;
     }
-    const sys = wfSystemPrompt(p, st.settings.genre);
+    const sys = wfSystemPrompt(p, st.settings.genre, st.settings.platform);
     const context = wf.steps
       .map((s, i) => ({ s, i }))
       .filter(({ s, i }) => i < idx && s.status === 'done' && s.result)
@@ -775,7 +872,7 @@ ${main?.code || ''}
       .join('');
     const user =
       (context ? `A korábbi lépések eredménye (kontextus — építs rá, ne ismételd szó szerint):\n${context}\n\n` : '') +
-      `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${p.files[0]?.code || ''}\n\`\`\`\n\nFeladat ebben a lépésben:\n${step.prompt}`;
+      `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${p.files[0]?.code || ''}\n\`\`\`${assetInventory(p)}\n\nFeladat ebben a lépésben:\n${step.prompt}`;
 
     const upd = (patch: Partial<WfStep>) => {
       set((s) => ({
@@ -828,7 +925,7 @@ ${main?.code || ''}
       toast.warning('Minden futtatandó lépéshez írj feladatot');
       return;
     }
-    const sys = wfSystemPrompt(p, st.settings.genre);
+    const sys = wfSystemPrompt(p, st.settings.genre, st.settings.platform);
 
     set((s) => ({
       wfBusy: true,
@@ -871,7 +968,7 @@ ${main?.code || ''}
         const t0 = performance.now();
         const user =
           (context ? `A korábbi lépések eredménye (kontextus — építs rá, ne ismételd szó szerint):\n${context}\n\n` : '') +
-          `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${p.files[0]?.code || ''}\n\`\`\`\n\nFeladat ebben a lépésben:\n${cur.prompt}`;
+          `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${p.files[0]?.code || ''}\n\`\`\`${assetInventory(p)}\n\nFeladat ebben a lépésben:\n${cur.prompt}`;
         try {
           const out = await callProvider(cur.pid, cur.model || get().getModel(cur.pid), [
             { role: 'system', content: sys },
@@ -991,6 +1088,61 @@ ${main?.code || ''}
     get().persist();
   },
 
+  // ---------- Integrációk (GitHub) ----------
+
+  // A projekt fájljainak feltöltése a megadott GitHub repóba.
+  // A token kizárólag a böngésző kulcstárából jön; a kérés közvetlen a
+  // api.github.com-hoz megy, nem érinti a szervert.
+  async githubPush() {
+    const p = get().cur();
+    if (!p) return;
+    const token = ghToken();
+    if (!token) {
+      toast.error('Nincs GitHub token — add meg az Integrációk ablakban');
+      return;
+    }
+    const cfg = ghCfg();
+    if (!cfg.owner || !cfg.repo) {
+      toast.error('Add meg az owner és repo mezőket az Integrációkban');
+      return;
+    }
+    toast.info('Feltöltés GitHubra… (' + cfg.owner + '/' + cfg.repo + (cfg.dir ? '/' + cfg.dir : '') + ')');
+    try {
+      const files = p.files.map((f) => ({ path: f.name, content: f.code }));
+      const r = await ghPushFiles(token, cfg, files, 'Kódstúdió: ' + p.name);
+      if (r.ok === 0) toast.error('Egy fájl sem ment fel: ' + (r.fail[0] || 'ismeretlen hiba'));
+      else if (r.fail.length) toast.warning(r.ok + ' fájl feltöltve, ' + r.fail.length + ' hibás — ' + r.fail[0]);
+      else toast.success(r.ok + ' fájl feltöltve a ' + cfg.owner + '/' + cfg.repo + ' repóba ✅');
+    } catch (e) {
+      toast.error('GitHub hiba: ' + (e instanceof Error ? e.message : e));
+    }
+  },
+
+  // Fájlok letöltése a GitHub repóból az aktuális projektbe.
+  async githubPull() {
+    const p = get().cur();
+    if (!p) return;
+    const token = ghToken();
+    if (!token) {
+      toast.error('Nincs GitHub token — add meg az Integrációk ablakban');
+      return;
+    }
+    const cfg = ghCfg();
+    if (!cfg.owner || !cfg.repo) {
+      toast.error('Add meg az owner és repo mezőket az Integrációkban');
+      return;
+    }
+    toast.info('Letöltés GitHubról…');
+    try {
+      const files = await ghPullDir(token, cfg);
+      get().writeFilesToProject(files.map((f) => ({ path: f.path, code: f.content })));
+      get().refreshPreview();
+      toast.success(files.length + ' fájl átmásolva a projektbe (' + cfg.owner + '/' + cfg.repo + ')');
+    } catch (e) {
+      toast.error('GitHub hiba: ' + (e instanceof Error ? e.message : e));
+    }
+  },
+
   // ---------- Beállítások ----------
 
   setProvider(pid) {
@@ -1106,7 +1258,7 @@ ${main?.code || ''}
 
   async saveSession() {
     const { projects, activeId, settings } = get();
-    const r = await saveSessionToServer({ projects, activeId, settings });
+    const r = await saveSessionToServer({ projects, activeId, settings: settings as unknown as SettingsLike });
     if (r.ok) toast.success('Munkamenet elmentve a szerverre');
     else toast.error('Mentés nem sikerült: ' + (r.error || 'ismeretlen hiba'));
   },

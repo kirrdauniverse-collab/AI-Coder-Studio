@@ -75,6 +75,7 @@ export function loadSettings(): Settings {
     localType: s.localType || 'lmstudio',
     localUrl: s.localUrl || '',
     genre: s.genre || '',
+    platform: s.platform || 'web',
   };
 }
 

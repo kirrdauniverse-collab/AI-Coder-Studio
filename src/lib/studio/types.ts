@@ -107,6 +107,7 @@ export interface Settings {
   localType: 'ollama' | 'lmstudio' | 'gpt4all';
   localUrl: string;
   genre: string; // '' = általános
+  platform: string; // célplatform (integrációk) — 'web' = alapértelmezett
 }
 
 export type ProviderKey =
