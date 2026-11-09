@@ -20,7 +20,7 @@ import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/componen
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Bug, Download, FolderOpen, Settings, Zap } from 'lucide-react';
+import { Bug, Download, FolderOpen, MessageCircle, Settings, X, Zap } from 'lucide-react';
 
 const VIEWS: { key: 'projects' | 'studio' | 'code' | 'preview' | 'ai'; label: string }[] = [
   { key: 'projects', label: 'Projektek' },
@@ -43,6 +43,9 @@ export default function StudioApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [errOpen, setErrOpen] = useState(false);
   const [errText, setErrText] = useState('');
+  // Mobil: lebegő chatgomb + fölé nyíló chatablak, hogy kódolás közben is
+  // kéznél legyen az AI — mint asztalon, ahol a jobb sáv mindig látszik.
+  const [chatOpen, setChatOpen] = useState(false);
 
   // Asztali háromsáv csak nagy ÉS fektetett kijelzőn; minden függőleges
   // kijelzőn (telefon, tablet, keskeny ablak) a rendezett mobilnézet él.
@@ -255,6 +258,39 @@ export default function StudioApp() {
             </div>
           )}
         </div>
+        )}
+
+        {/* Lebegő AI-chat gomb — minden nézetből egy koppintásra elérhető */}
+        {!desktopLayout && view !== 'ai' && !chatOpen && (
+          <button
+            onClick={() => setChatOpen(true)}
+            className="fixed bottom-14 right-3 z-30 flex items-center gap-1.5 h-10 px-4 rounded-full bg-emerald-500 text-emerald-950 font-semibold text-xs shadow-lg shadow-emerald-900/60 active:scale-95 transition"
+            aria-label="AI chat megnyitása"
+          >
+            <MessageCircle className="size-4" /> AI chat
+          </button>
+        )}
+
+        {/* Chatablak — bármelyik nézet fölé kinyílik, bezárható */}
+        {!desktopLayout && chatOpen && view !== 'ai' && (
+          <div className="fixed inset-x-0 top-11 bottom-10 z-40 bg-zinc-950 border-t border-emerald-500/40 shadow-2xl flex flex-col">
+            <div className="h-8 shrink-0 flex items-center justify-between px-3 border-b border-zinc-800 bg-zinc-900/80">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400 tracking-wide">
+                <MessageCircle className="size-3.5" /> AI CHAT
+              </div>
+              <button
+                onClick={() => setChatOpen(false)}
+                className="text-zinc-400 hover:text-zinc-100 p-1"
+                aria-label="Chat bezárása"
+                title="Chat bezárása"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0">
+              <AiPanel />
+            </div>
+          </div>
         )}
       </main>
 
