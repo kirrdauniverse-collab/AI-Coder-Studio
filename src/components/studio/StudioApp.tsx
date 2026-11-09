@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { Toaster } from '@/components/ui/sonner';
 import { useStudio } from '@/lib/studio/store';
+import { useDesktopLayout } from '@/hooks/use-desktop-layout';
 import ProjectsView from './ProjectsView';
 import CodeEditor from './CodeEditor';
 import PreviewPanel from './PreviewPanel';
@@ -43,6 +44,13 @@ export default function StudioApp() {
   const [errOpen, setErrOpen] = useState(false);
   const [errText, setErrText] = useState('');
 
+  // Asztali háromsáv csak nagy ÉS fektetett kijelzőn; minden függőleges
+  // kijelzőn (telefon, tablet, keskeny ablak) a rendezett mobilnézet él.
+  // Fontos: FELTÉTELESEN renderelünk, nem CSS-sel rejtünk — a
+  // react-resizable-panels inline display:flex stílust tesz a csoportra,
+  // azt CSS-sel nem lehet elrejteni.
+  const desktopLayout = useDesktopLayout();
+
   useEffect(() => {
     init();
   }, [init]);
@@ -69,12 +77,13 @@ export default function StudioApp() {
         <input
           value={project?.name || ''}
           onChange={(e) => project && renameProject(project.id, e.target.value)}
-          className="w-40 md:w-56 h-7 text-[12px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200"
+          className="w-24 sm:w-40 md:w-56 h-7 text-[12px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200"
           aria-label="Projekt neve"
           title="Projekt neve"
         />
         <div className="flex-1" />
-        <div className="hidden md:flex items-center gap-1">
+        {desktopLayout && (
+          <div className="flex items-center gap-1">
           {VIEWS.map((v) => (
             <Button
               key={v.key}
@@ -86,7 +95,8 @@ export default function StudioApp() {
               {v.label}
             </Button>
           ))}
-        </div>
+          </div>
+        )}
         <div className="flex-1" />
         {project && (
           <Button
@@ -96,7 +106,7 @@ export default function StudioApp() {
             title="Aktuális projekt letöltése ZIP-ben"
             onClick={() => exportZip(project)}
           >
-            <Download className="size-3.5 mr-1" /> ZIP
+            <Download className="size-3.5" /><span className="hidden sm:inline ml-1">ZIP</span>
           </Button>
         )}
         <Button
@@ -106,7 +116,7 @@ export default function StudioApp() {
           title="Iteratív hibajavítás: illeszd be a hibát, az AI megjavítja"
           onClick={() => setErrOpen(true)}
         >
-          <Bug className="size-3.5 mr-1" /> Hibajavítás
+          <Bug className="size-3.5" /><span className="hidden sm:inline ml-1">Hibajavítás</span>
         </Button>
         <Button
           size="sm"
@@ -119,15 +129,17 @@ export default function StudioApp() {
         </Button>
       </header>
 
-      {/* Testület — asztalon három, HÚZHATÓ osztóval átméretezhető sáv.
-          A méretek nézetenként elmentődnek (localStorage), mobilon változatlan. */}
+      {/* Testület — nagy, fektetett kijelzőn három, HÚZHATÓ osztóval átméretezhető sáv
+          (méretek nézetenként elmentődve); függőleges kijelzőn lejjebb valódi,
+          egymás felett rendezett mobilnézet. */}
       <main className="flex-1 min-h-0">
-        {/* Asztal: átméretezhető ablakok */}
+        {/* Asztal: átméretezhető ablakok — csak lg (≥1024px) ÉS fektetett tájolásban */}
+        {desktopLayout && (
         <ResizablePanelGroup
           key={view}
           direction="horizontal"
           autoSaveId={`ks-main-${view}`}
-          className="hidden md:flex h-full"
+          className="h-full"
         >
           {showLeft && (
             <>
@@ -196,33 +208,28 @@ export default function StudioApp() {
             </>
           )}
         </ResizablePanelGroup>
+        )}
 
-        {/* Mobil: változatlan, fix elrendezés */}
-        <div className="md:hidden h-full flex">
-          <section className="flex-1 min-w-0 min-h-0 flex flex-col">
-            {centerMode === 'projects' && <ProjectsView />}
-            {centerMode === 'studio' && (
-              <div className="flex-1 min-h-0">
-                <StudioPanel />
+        {/* Függőleges / keskeny kijelző: nézetenként EGY teljes szélességű panel,
+            egymás FELETT rendezve — semmi keskeny sáv, semmi fedőréteg. */}
+        {!desktopLayout && (
+        <div className="h-full min-h-0 flex flex-col">
+          {centerMode === 'projects' && (
+            <div className="flex-1 min-h-0">
+              <ProjectsView />
+            </div>
+          )}
+          {centerMode === 'studio' && (
+            <div className="flex-1 min-h-0">
+              <StudioPanel />
+            </div>
+          )}
+          {centerMode === 'code' && (
+            <div className="flex-1 min-h-0 grid grid-rows-[11fr_9fr]">
+              <div className="min-h-0 border-b border-zinc-800">
+                <CodeEditor />
               </div>
-            )}
-            {centerMode === 'code' && (
-              <div className="flex-1 min-h-0 grid grid-rows-2">
-                <div className="min-h-0 border-b border-zinc-800">
-                  <CodeEditor />
-                </div>
-                <div className="min-h-0">
-                  <PreviewPanel
-                    onReportError={(err) => {
-                      setErrText(err);
-                      setErrOpen(true);
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-            {centerMode === 'preview' && (
-              <div className="flex-1 min-h-0">
+              <div className="min-h-0">
                 <PreviewPanel
                   onReportError={(err) => {
                     setErrText(err);
@@ -230,23 +237,30 @@ export default function StudioApp() {
                   }}
                 />
               </div>
-            )}
-            {centerMode === 'ai' && (
-              <div className="flex-1 min-h-0">
-                <CodeEditor />
-              </div>
-            )}
-          </section>
-          {showRight && view !== 'code' && (
-            <aside className="fixed inset-x-0 bottom-10 top-11 z-20 border-l border-zinc-800">
+            </div>
+          )}
+          {centerMode === 'preview' && (
+            <div className="flex-1 min-h-0">
+              <PreviewPanel
+                onReportError={(err) => {
+                  setErrText(err);
+                  setErrOpen(true);
+                }}
+              />
+            </div>
+          )}
+          {centerMode === 'ai' && (
+            <div className="flex-1 min-h-0">
               <AiPanel />
-            </aside>
+            </div>
           )}
         </div>
+        )}
       </main>
 
-      {/* Mobil fülváltó */}
-      <nav className="md:hidden h-10 shrink-0 border-t border-zinc-800 bg-zinc-900/90 grid grid-cols-5">
+      {/* Mobil fülváltó — csak függőleges / keskeny kijelzőn */}
+      {!desktopLayout && (
+      <nav className="h-10 shrink-0 border-t border-zinc-800 bg-zinc-900/90 grid grid-cols-5">
         {VIEWS.map((v) => (
           <button
             key={v.key}
@@ -257,6 +271,7 @@ export default function StudioApp() {
           </button>
         ))}
       </nav>
+      )}
 
       {/* Beállítások */}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}

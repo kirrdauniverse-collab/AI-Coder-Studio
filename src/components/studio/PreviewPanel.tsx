@@ -11,6 +11,7 @@ import { useStudio } from '@/lib/studio/store';
 import { LANGS } from '@/lib/studio/constants';
 import { previewDoc, pre, runPy } from '@/lib/studio/preview';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
+import { useDesktopLayout } from '@/hooks/use-desktop-layout';
 import { Button } from '@/components/ui/button';
 import { ExternalLink, RefreshCw, Bug, ZoomIn, ZoomOut } from 'lucide-react';
 
@@ -25,6 +26,8 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
   const [pyResult, setPyResult] = useState<{ nonce: number; text: string } | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [zoom, setZoom] = useState(100);
+  // Függőleges kijelzőn a konzol az előnézet ALATT sorakozik, nem mellette
+  const desktopLayout = useDesktopLayout();
 
   // nagyítás visszaállítása a mentett értékről
   useEffect(() => {
@@ -151,8 +154,13 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
         )}
       </div>
 
-      <ResizablePanelGroup direction="horizontal" autoSaveId="ks-console" className="flex-1 min-h-0">
-        <ResizablePanel id="ks-frame" order={1} defaultSize={78} minSize={40}>
+      <ResizablePanelGroup
+        key={desktopLayout ? 'h' : 'v'}
+        direction={desktopLayout ? 'horizontal' : 'vertical'}
+        autoSaveId={desktopLayout ? 'ks-console-h' : 'ks-console-v'}
+        className="flex-1 min-h-0"
+      >
+        <ResizablePanel id="ks-frame" order={1} defaultSize={desktopLayout ? 78 : 60} minSize={30}>
           <div className="h-full min-w-0 relative bg-zinc-800 overflow-hidden">
             {/* nagyítás: a skálázott belső doboz pontosan kitölti a látható területet */}
             <div className="absolute inset-0 overflow-hidden bg-white">
@@ -181,8 +189,21 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
             )}
           </div>
         </ResizablePanel>
-        <ResizableHandle className="w-1 bg-zinc-800 hover:bg-emerald-500/70 active:bg-emerald-400/80 transition-colors" />
-        <ResizablePanel id="ks-console" order={2} defaultSize={22} minSize={12} maxSize={50} className="border-l border-zinc-800 bg-zinc-950">
+        <ResizableHandle
+          className={
+            desktopLayout
+              ? 'w-1 bg-zinc-800 hover:bg-emerald-500/70 active:bg-emerald-400/80 transition-colors'
+              : '!h-1 bg-zinc-800 hover:bg-emerald-500/70 active:bg-emerald-400/80 transition-colors'
+          }
+        />
+        <ResizablePanel
+          id="ks-console"
+          order={2}
+          defaultSize={desktopLayout ? 22 : 40}
+          minSize={12}
+          maxSize={70}
+          className={`${desktopLayout ? 'border-l' : 'border-t'} border-zinc-800 bg-zinc-950`}
+        >
           <div className="h-full flex flex-col min-h-0">
             <div className="flex items-center justify-between px-2 h-7 border-b border-zinc-800 shrink-0">
               <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide">Konzol</span>
