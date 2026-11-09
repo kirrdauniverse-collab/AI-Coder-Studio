@@ -1,0 +1,31 @@
+# függőségek, build, futásidejű állapot
+node_modules/
+.next/
+out/
+dist/
+
+# környezet és titkok — SOHA nem kerülnek a repóba
+.env
+.env.*
+*.pem
+
+# futásidejű adatok
+db/*.json
+db/*.db
+dev.log
+*.log
+
+# platform-specifikus (sandbox) mappák — nem része az appnak
+.zscripts/
+download/
+upload/
+skills/
+examples/
+tests/
+mini-services/
+Caddyfile
+
+# rendszer
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

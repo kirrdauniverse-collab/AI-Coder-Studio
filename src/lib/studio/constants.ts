@@ -1,0 +1,278 @@
+/* Kódstúdió — állandó adatok
+ * Szolgáltatók (15), nyelvek, műfajok, sablonok, kódtár.
+ * ⚠️ BIZTONSÁG: NINCS beágyazott API-kulcs — a kulcsok kizárólag a
+ * böngésző localStorage tárába kerülnek a Beállításokból. */
+
+import type { LangKey } from './types';
+
+export interface ProviderDef {
+  name: string;
+  base?: string;
+  key: boolean;
+  models: [string, string, string][]; // [azonosító, név, feladat: text|code|vision]
+  dyn?: boolean; // a modelllista dinamikusan lekérdezhető
+}
+
+export const PROVIDERS: Record<string, ProviderDef> = {
+  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: true, dyn: true, models: [
+    ['openrouter/free', 'Ingyenes automatikus router', 'text'],
+    ['cohere/north-mini-code:free', 'North Mini Code (ingyenes)', 'code'],
+    ['openai/gpt-4o-mini', 'GPT-4o Mini', 'text'],
+  ] },
+  mistral: { name: 'Mistral', base: 'https://api.mistral.ai/v1', key: true, dyn: true, models: [
+    ['codestral-latest', 'Codestral', 'code'],
+    ['mistral-large-latest', 'Mistral Large 2', 'text'],
+    ['mistral-small-latest', 'Mistral Small', 'text'],
+    ['pixtral-large-latest', 'Pixtral Large', 'vision'],
+  ] },
+  openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', key: true, dyn: true, models: [
+    ['gpt-4o', 'GPT-4o', 'text'],
+    ['gpt-4o-mini', 'GPT-4o Mini', 'text'],
+    ['o3-mini', 'o3 Mini (gondolkodó)', 'code'],
+  ] },
+  google: { name: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta', key: true, dyn: true, models: [
+    ['gemini-2.0-flash', 'Gemini 2.0 Flash', 'text'],
+    ['gemini-2.0-flash-lite', 'Gemini 2.0 Flash-Lite', 'text'],
+    ['gemini-1.5-pro-latest', 'Gemini 1.5 Pro', 'text'],
+    ['gemini-1.5-flash-latest', 'Gemini 1.5 Flash', 'text'],
+  ] },
+  deepseek: { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', key: true, models: [
+    ['deepseek-chat', 'DeepSeek Chat V3', 'text'],
+    ['deepseek-reasoner', 'DeepSeek R1', 'text'],
+  ] },
+  grok: { name: 'xAI Grok', base: 'https://api.x.ai/v1', key: true, models: [
+    ['grok-2-1212', 'Grok 2', 'text'],
+    ['grok-beta', 'Grok Beta', 'text'],
+  ] },
+  qwen: { name: 'Qwen (DashScope)', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', key: true, models: [
+    ['qwen-max', 'Qwen Max', 'text'],
+    ['qwen-flash', 'Qwen Flash', 'text'],
+  ] },
+  glm: { name: 'GLM (Zhipu)', base: 'https://open.bigmodel.cn/api/paas/v4', key: true, models: [
+    ['glm-4-plus', 'GLM-4 Plus', 'text'],
+    ['glm-4-flash', 'GLM-4 Flash', 'text'],
+  ] },
+  kimi: { name: 'Kimi (Moonshot)', base: 'https://api.moonshot.cn/v1', key: true, models: [
+    ['moonshot-v1-8k', 'Moonshot 8k', 'text'],
+    ['moonshot-v1-32k', 'Moonshot 32k', 'text'],
+  ] },
+  huggingface: { name: 'HuggingFace', base: 'https://router.huggingface.co/v1', key: true, dyn: true, models: [
+    ['meta-llama/Llama-3.3-70B-Instruct', 'Llama 3.3 70B', 'text'],
+  ] },
+  together: { name: 'Together AI', base: 'https://api.together.xyz/v1', key: true, dyn: true, models: [
+    ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'Llama 3.3 70B Turbo', 'text'],
+    ['Qwen/Qwen2.5-Coder-32B-Instruct', 'Qwen Coder 32B', 'code'],
+    ['mistralai/Mixtral-8x7B-Instruct-v0.1', 'Mixtral 8x7B', 'text'],
+  ] },
+  groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', key: true, dyn: true, models: [
+    ['llama-3.3-70b-versatile', 'Llama 3.3 70B (Groq)', 'text'],
+    ['llama-3.1-8b-instant', 'Llama 3.1 8B Instant', 'text'],
+    ['mixtral-8x7b-32768', 'Mixtral 8x7B', 'text'],
+  ] },
+  puter: { name: 'Puter (fiókkal, kulcs nélkül)', key: false, models: [
+    ['gpt-4o', 'GPT-4o (Puter)', 'text'],
+    ['claude-3-5-sonnet', 'Claude 3.5 Sonnet (Puter)', 'text'],
+    ['mistral-large-latest', 'Mistral Large (Puter)', 'text'],
+    ['meta-llama/Llama-3.3-70B-Instruct', 'Llama 3.3 70B (Puter)', 'text'],
+  ] },
+  pollinations: { name: 'Pollinations (ingyenes, kulcs nélkül)', base: 'https://text.pollinations.ai/openai', key: false, dyn: true, models: [
+    ['openai', 'GPT-4o (Pollinations)', 'text'],
+    ['mistral', 'Mistral (Pollinations)', 'text'],
+    ['llama', 'Llama 3 (Pollinations)', 'text'],
+  ] },
+  local: { name: 'Helyi modell (Ollama / LM Studio / GPT4All)', key: false, dyn: true, models: [] },
+};
+
+export const LOCAL_DEFAULTS: Record<string, string> = {
+  ollama: 'http://localhost:11434/v1',
+  lmstudio: 'http://localhost:1234/v1',
+  gpt4all: 'http://localhost:4891/v1',
+};
+
+export const LANGS: Record<LangKey, { name: string; ext: string; runner: 'html' | 'js' | 'ts' | 'react' | 'css' | 'py' | null }> = {
+  html: { name: 'HTML', ext: 'html', runner: 'html' },
+  javascript: { name: 'JavaScript', ext: 'js', runner: 'js' },
+  typescript: { name: 'TypeScript', ext: 'ts', runner: 'ts' },
+  react: { name: 'React (JSX)', ext: 'jsx', runner: 'react' },
+  nextjs: { name: 'Next.js (komponens)', ext: 'tsx', runner: 'react' },
+  css: { name: 'CSS', ext: 'css', runner: 'css' },
+  python: { name: 'Python', ext: 'py', runner: 'py' },
+  text: { name: 'Szöveg', ext: 'txt', runner: null },
+};
+
+export const CDN = {
+  react: 'https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.development.js',
+  reactdom: 'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.development.js',
+  babel: 'https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js',
+};
+
+export const LANG_RULES: Record<LangKey, string> = {
+  react: 'Egyetlen .jsx fájl, a fő komponens: export default function App(){...}. A React és a hookok (useState, useEffect, useRef, useMemo, useCallback, useReducer) már elérhetők, nem kell importálni. Külső csomag nem használható, localStorage sem.',
+  nextjs: 'Next.js App Router, TypeScript. Ha több fájl kell, minden kódblokk nyelve után álljon a fájl útvonala, pl. tsx app/page.tsx. Használd a use client direktívát, ha hook kell. Külső csomag nélkül írj, ha lehet.',
+  typescript: 'Típusos TypeScript, egyetlen fájl, böngészőben futtatható, külső csomag nélkül. Az eredményt console.log-gal írd ki.',
+  javascript: 'Vanilla JavaScript, böngészőben futtatható, egyetlen fájl, külső csomag nélkül. Az eredményt console.log-gal írd ki.',
+  html: 'Egyetlen HTML-fájl, a CSS és a JavaScript beágyazva, külső könyvtár nélkül.',
+  css: 'Csak CSS, egyetlen kódblokkban.',
+  python: 'Python 3, csak a standard könyvtár (Pyodide-ban fut). Az eredményt print-tel írd ki.',
+  text: '',
+};
+
+// Műfaji irányok — a ✨ prompt-segédhez, az AI válaszokhoz és a Workflow-hoz.
+// A felnőtt, sötét hangvétel drámai/történeti eszközökkel értendő, a szolgáltató tartalmi szabályain belül.
+export const GENRES: Record<string, string> = {
+  strategia: 'Stratégiai játék. Kötelező elemek: legalább 3 féle erőforrás, körökre osztott vagy valós idejű döntési ciklus, egység-/építésrendszer, egyszerű ellenfél-logika, győzelmi és vereségfeltétel, HUD a fontos értékekről. Hangnem: sötét, felnőtt — háború, intrika, erkölcsi dilemmák jelenhetnek meg; a durvaság helyett drámai eszközökkel (következmények, szöveges hangulat) dolgozz.',
+  varos: 'Város- vagy társadalomszimuláció. Kötelező elemek: zónák/épületek elhelyezése, lakosság- és költségvetés-szimuláció, időjárás/idő (gyorsítással), statisztikapanel, események (pl. bűnözés, szegénység, tiltakozás) és döntések következményekkel. Hangnem: felnőtt, realista — a problémákat ne szépítse, de maradjon informáló, áttekinthető megjelenítés.',
+  kaland: 'Kalandjáték (szöveges vagy point-and-click). Kötelező elemek: állapotgép (szobák/jelenetek), tárgyak és leltár, döntések következményei, menthető/exportálható állapot, több befejezés. Hangnem: felnőtt, sötét — feszültség, veszély, morális szürkzoneság megengedett; az erőszakot leíró, nem díszítő módon kezeld.',
+  szimulator: 'Egyszerű szimulátor (pl. gyár, közlekedés, ökoszisztéma, gazdaság). Kötelező elemek: 4–6 játékos által állítható paraméter, visszacsatolás (grafikon vagy mérőeszköz), véletlen események, célpont és eredményértékelés. Törekedj realista összefüggésekre, minden felirat magyarul.',
+  emulacio: 'Hardver-emuláció jellegű feladat (pl. egyszerű CPU és utasításkészlet, memóriacímzés, gépi kód futtatása, retro chip viselkedése). Kötelező elemek: utasításkészlet-táblázat, memória- és regisztermegjelenítő, léptethető futtatás (egylépéses és automatikus), pontos, oktatási szempontból helyes működés.',
+  klasszikus: 'Klasszikus játék átirat SAJÁT kóddal, az eredeti grafikai elemek és tartalmak használata nélkül. Kötelező elemek: a műfaj ismert szabályrendszere (pl. kígyó, tetris, breakout), pontszám, szintek/nehézségnövekedés, billentyűzet- ÉS érintésvezérlés, legjobb eredmény tárolása futás közben változóban.',
+  irodalom: 'Irodalmi AI segédeszköz. Kötelező elemek: szövegszerkesztő mező, műveletgombok (átírás más hangnembe, rövidítés, bővítés, fejezetcím-javaslat, rövid foglalat), változtatások külön megjelenítése (eredeti vs. új), szöveg exportálása fájlba. A hangnemek legyenek választhatók, magyar nyelvű példákkal.',
+};
+
+export const GENRE_LABELS: Record<string, string> = {
+  '': 'Általános',
+  strategia: 'Stratégia',
+  varos: 'Városszimuláció',
+  kaland: 'Kalandjáték',
+  szimulator: 'Szimulátor',
+  emulacio: 'Hardver emuláció',
+  klasszikus: 'Klasszikus játék átirat',
+  irodalom: 'Irodalmi segédeszköz',
+};
+
+export const TEMPLATES: Record<string, string> = {
+  html: `<!doctype html>
+<html lang="hu"><body style="font-family:sans-serif;padding:20px">
+<h1>Szia! 👋</h1>
+<button id="b">Kattints: <span id="n">0</span></button>
+<script>
+let n = 0;
+document.getElementById('b').onclick = () => { document.getElementById('n').textContent = ++n; };
+<\/script>
+</body></html>`,
+  javascript: 'console.log("Helló világ!");',
+  python: 'print("Helló világ!")',
+  text: '',
+};
+
+export const COMP_TEMPLATES: Record<string, { name: string; code: string }> = {
+  button: { name: 'Gomb', code: '<button onclick="handleClick()">Kattints</button>' },
+  input: { name: 'Input', code: '<input type="text" placeholder="Írd ide..." oninput="handleInput(this.value)" />' },
+  card: { name: 'Kártya', code: '<div style="border:1px solid #ccc;border-radius:8px;padding:16px;max-width:320px">\n<h3 style="margin-top:0">Cím</h3>\n<p>Tartalom szövege itt.</p>\n<button>Akció</button>\n</div>' },
+  grid: { name: 'Grid', code: '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px">\n<div style="background:#f0f0f0;padding:16px;border-radius:8px">Elem 1</div>\n<div style="background:#f0f0f0;padding:16px;border-radius:8px">Elem 2</div>\n<div style="background:#f0f0f0;padding:16px;border-radius:8px">Elem 3</div>\n</div>' },
+  modal: { name: 'Modal', code: '<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center">\n<div style="background:#fff;padding:24px;border-radius:10px;min-width:300px">\n<h2 style="margin-top:0">Modal cím</h2>\n<p>Modal tartalma.</p>\n<button onclick="document.getElementById(\'modal\').style.display=\'none\'">Bezárás</button>\n</div>\n</div>' },
+  canvas: { name: 'Canvas', code: '<canvas id="gameCanvas" width="800" height="600" style="border:1px solid #333;background:#000"></canvas>\n<script>\nconst canvas = document.getElementById(\'gameCanvas\');\nconst ctx = canvas.getContext(\'2d\');\nctx.fillStyle = \'#6d8cff\';\nctx.fillRect(100, 100, 200, 150);\nctx.fillStyle = \'#fff\';\nctx.font = \'20px sans-serif\';\nctx.fillText(\'Canvas kész!\', 130, 185);\n<\/script>' },
+  audio: { name: 'Hang', code: '<audio id="bgMusic" loop>\n<source src="music.mp3" type="audio/mpeg">\n</audio>\n<button onclick="document.getElementById(\'bgMusic\').play()">▶ Zene indítása</button>\n<button onclick="document.getElementById(\'bgMusic\').pause()">⏸ Szünet</button>' },
+  sprite: { name: 'Sprite', code: '<canvas id="spriteCanvas" width="400" height="400" style="border:1px solid #333"></canvas>\n<script>\nconst c = document.getElementById(\'spriteCanvas\');\nconst ctx = c.getContext(\'2d\');\nconst sprite = { x:100, y:100, w:32, h:32, vx:2, vy:2 };\nfunction loop() {\nctx.clearRect(0,0,400,400);\nctx.fillStyle=\'#6d8cff\';\nctx.fillRect(sprite.x, sprite.y, sprite.w, sprite.h);\nsprite.x += sprite.vx; sprite.y += sprite.vy;\nif (sprite.x<0||sprite.x>368) sprite.vx*=-1;\nif (sprite.y<0||sprite.y>368) sprite.vy*=-1;\nrequestAnimationFrame(loop);\n}\nloop();\n<\/script>' },
+};
+
+export const SCENE_TEMPLATES: Record<string, { name: string; data: unknown }> = {
+  story: { name: 'Irodalmi jelenet', data: { nodes: [ { id: 1, type: 'text', title: 'Kezdet', content: 'Volt egyszer...', choices: [{ text: 'Tovább →', next: 2 }] }, { id: 2, type: 'text', title: 'Fordulat', content: 'Majd hirtelen...', choices: [] } ] } },
+  game: { name: 'Game szint', data: { width: 800, height: 600, background: '#87CEEB', entities: [ { id: 'player', type: 'player', x: 100, y: 300, w: 32, h: 48, color: '#6d8cff' }, { id: 'ground', type: 'platform', x: 0, y: 550, w: 800, h: 50, color: '#3ecf8e' } ] } },
+  ui: { name: 'UI nézet', data: { layout: 'flex', components: ['header', 'sidebar', 'content', 'footer'] } },
+};
+
+// Kódtár — kész sablonok, amelyek a Studio Asszetek fülén elérhetők
+export interface LibSnippet { lang: string; name: string; code: string }
+
+export const LIB: { templates: LibSnippet[] } = {
+  templates: [
+    { lang: 'react', name: 'Számláló', code: `export default function App() {
+const [count, setCount] = useState(0);
+return (
+<div style={{fontFamily:'sans-serif', padding:20}}>
+<h1>Számláló: {count}</h1>
+<button onClick={() => setCount(c => c + 1)}>+1</button>
+<button onClick={() => setCount(0)}>Nullázás</button>
+</div>
+);
+}` },
+    { lang: 'react', name: 'Teendőlista', code: `export default function App() {
+const [items, setItems] = useState([]);
+const [text, setText] = useState('');
+const add = () => { if (!text.trim()) return; setItems([...items, {id: Date.now(), text, done: false}]); setText(''); };
+const toggle = id => setItems(items.map(i => i.id === id ? {...i, done: !i.done} : i));
+const remove = id => setItems(items.filter(i => i.id !== id));
+return (
+<div style={{fontFamily:'sans-serif', maxWidth:400, padding:20}}>
+<h2>Teendők</h2>
+<input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} placeholder="Új teendő" />
+<button onClick={add}>Hozzáad</button>
+<ul>
+{items.map(i => (
+<li key={i.id}>
+<label><input type="checkbox" checked={i.done} onChange={() => toggle(i.id)} /> <span style={{textDecoration: i.done ? 'line-through' : 'none'}}>{i.text}</span></label>
+<button onClick={() => remove(i.id)}>✕</button>
+</li>
+))}
+</ul>
+</div>
+);
+}` },
+    { lang: 'react', name: 'Keresős kártyalista', code: `const DATA = [
+{name: 'Anna', role: 'Tervező'}, {name: 'Béla', role: 'Fejlesztő'},
+{name: 'Cili', role: 'Tesztelő'}, {name: 'Dani', role: 'Fejlesztő'}
+];
+export default function App() {
+const [q, setQ] = useState('');
+const hit = DATA.filter(d => (d.name + ' ' + d.role).toLowerCase().includes(q.toLowerCase()));
+return (
+<div style={{fontFamily:'sans-serif', padding:20, maxWidth:480}}>
+<h2>Csapat</h2>
+<input value={q} onChange={e => setQ(e.target.value)} placeholder="Keresés…" style={{width:'100%', padding:8, marginBottom:12}} />
+{hit.map(d => (
+<div key={d.name} style={{border:'1px solid #ddd', borderRadius:8, padding:12, marginBottom:8}}>
+<b>{d.name}</b> — {d.role}
+</div>
+))}
+</div>
+);
+}` },
+    { lang: 'html', name: 'Reszponzív landing', code: `<!doctype html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;font-family:system-ui,sans-serif;color:#222}
+header{background:#181825;color:#fff;padding:48px 20px;text-align:center}
+main{max-width:900px;margin:0 auto;padding:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{border:1px solid #e5e5e5;border-radius:10px;padding:16px}
+button{background:#3ecf8e;border:0;border-radius:8px;padding:10px 20px;color:#04291a;font-weight:700;cursor:pointer}
+</style></head>
+<body>
+<header><h1>Termék neve</h1><p>Rövid, meggyőző alcím</p><button>Próbáld ki</button></header>
+<main><div class="grid">
+<div class="card"><h3>Gyors</h3><p>Minden azonnal megtörténik.</p></div>
+<div class="card"><h3>Egyszerű</h3><p>Nincs tanulási görbe.</p></div>
+<div class="card"><h3>Mobilra is</h3><p>Bármelyik eszközön működik.</p></div>
+</div></main>
+</body></html>` },
+    { lang: 'javascript', name: 'Kígyójáték (vásznon)', code: `const c = document.createElement('canvas');
+c.width = 400; c.height = 400;
+document.body.appendChild(c);
+const x = c.getContext('2d');
+let snake = [{x:8,y:8}], dir = {x:1,y:0}, food = {x:12,y:8};
+setInterval(() => {
+const h = {x:(snake[0].x+dir.x+20)%20, y:(snake[0].y+dir.y+20)%20};
+if (h.x===food.x && h.y===food.y) food = {x:(Math.random()*20)|0, y:(Math.random()*20)|0};
+else snake.pop();
+snake.unshift(h);
+x.fillStyle='#111'; x.fillRect(0,0,400,400);
+x.fillStyle='#3ecf8e'; snake.forEach(s=>x.fillRect(s.x*20,s.y*20,18,18));
+x.fillStyle='#ff6b6b'; x.fillRect(food.x*20,food.y*20,18,18);
+}, 120);
+addEventListener('keydown', e => {
+if (e.key==='ArrowUp') dir={x:0,y:-1};
+if (e.key==='ArrowDown') dir={x:0,y:1};
+if (e.key==='ArrowLeft') dir={x:-1,y:0};
+if (e.key==='ArrowRight') dir={x:1,y:0};
+});` },
+  ],
+};
+
+// Workflow — 4 lépéses játékfejlesztési sablon (a futtatókörnyezet tölti be a szolgáltatóval)
+export const GAME_PRESET_PROMPTS = [
+  'Tervezés: vázold fel a játék koncepcióját röviden — műfaj, fő játékmenet, képernyők/HUD, ellenfél- vagy rendszerviselkedés, nehézségi ív. Még ne kódot adj, csak tömör tervet.',
+  'A terv alapján készítsd el a játszható alapváltozatot egyetlen fájlban: játék-hurok, bemenetek, fő logika, pontszám és újraindítás.',
+  'Told tovább az előző kódot: grafikai csiszolás, animáció vagy hangjelzés, nehézségi ív finomítása és rövid súgóképernyő. Add meg a teljes frissített fájlt.',
+  'Végső átvizsgálás: javítsd a hibákat, optimalizálj, ellenőrizd a mobilos vezérlést is, és add meg a kész, teljes fájlt rövid változáslistával.',
+];

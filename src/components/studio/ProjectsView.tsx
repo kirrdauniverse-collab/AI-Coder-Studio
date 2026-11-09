@@ -1,0 +1,188 @@
+'use client';
+
+/* Kódstúdió — Projektek nézet
+ * Új projekt létrehozása (név + nyelv), váltás, átnevezés, törlés,
+ * ZIP-export és szerver-oldali munkamenet-mentés indítása. */
+
+import { useState } from 'react';
+import { useStudio } from '@/lib/studio/store';
+import { LANGS, TEMPLATES } from '@/lib/studio/constants';
+import type { LangKey } from '@/lib/studio/types';
+import { exportZip } from '@/lib/studio/exporters';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
+import { FilePlus2, Trash2, Pencil, Download, PlayCircle } from 'lucide-react';
+
+export default function ProjectsView() {
+  const projects = useStudio((s) => s.projects);
+  const activeId = useStudio((s) => s.activeId);
+  const newProject = useStudio((s) => s.newProject);
+  const deleteProject = useStudio((s) => s.deleteProject);
+  const renameProject = useStudio((s) => s.renameProject);
+  const switchTo = useStudio((s) => s.switchTo);
+
+  const [name, setName] = useState('');
+  const [lang, setLang] = useState<LangKey>('html');
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameVal, setRenameVal] = useState('');
+
+  const create = () => {
+    newProject(name.trim() || 'Új projekt', lang);
+    setName('');
+  };
+
+  return (
+    <div className="flex-1 overflow-y-auto p-4 md:p-6">
+      <h2 className="text-lg font-semibold mb-1 text-zinc-100">Projektek</h2>
+      <p className="text-sm text-zinc-400 mb-4">
+        Alkalmazások készítése kódolási tudás nélkül — az AI írja a kódot, te csak leírod, mit szeretnél.
+      </p>
+
+      <Card className="mb-6 border-zinc-800 bg-zinc-900/60">
+        <CardContent className="p-4 flex flex-col md:flex-row gap-3 md:items-center">
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && create()}
+              placeholder="Projekt neve (pl. Å±rhajó játék)"
+              className="bg-zinc-950 border-zinc-700"
+              aria-label="Új projekt neve"
+            />
+            <Select value={lang} onValueChange={(v) => setLang(v as LangKey)}>
+              <SelectTrigger className="bg-zinc-950 border-zinc-700" aria-label="Projekt nyelve">
+                <SelectValue placeholder="Nyelv" />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(LANGS).map(([k, l]) => (
+                  <SelectItem key={k} value={k}>
+                    {l.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button onClick={create} className="bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold">
+            <FilePlus2 className="size-4 mr-1" /> Új projekt
+          </Button>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {projects.map((p) => {
+          const main = p.files[0];
+          const lines = (main?.code || '').split('\n').length;
+          return (
+            <Card
+              key={p.id}
+              className={`border ${p.id === activeId ? 'border-emerald-500/60' : 'border-zinc-800'} bg-zinc-900/60 hover:border-emerald-500/40 transition-colors`}
+            >
+              <CardContent className="p-4">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  {renaming === p.id ? (
+                    <Input
+                      autoFocus
+                      value={renameVal}
+                      onChange={(e) => setRenameVal(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          renameProject(p.id, renameVal.trim() || p.name);
+                          setRenaming(null);
+                        }
+                        if (e.key === 'Escape') setRenaming(null);
+                      }}
+                      onBlur={() => {
+                        renameProject(p.id, renameVal.trim() || p.name);
+                        setRenaming(null);
+                      }}
+                      className="h-8 bg-zinc-950 border-zinc-700"
+                      aria-label="Projekt átnevezése"
+                    />
+                  ) : (
+                    <button
+                      className="text-left font-semibold text-zinc-100 hover:text-emerald-300 truncate"
+                      onClick={() => switchTo(p.id)}
+                      title="Megnyitás"
+                    >
+                      {p.name}
+                    </button>
+                  )}
+                  <div className="flex gap-1 shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 text-zinc-400 hover:text-zinc-100"
+                      title="Átnevezés"
+                      onClick={() => {
+                        setRenaming(p.id);
+                        setRenameVal(p.name);
+                      }}
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 text-zinc-400 hover:text-rose-300"
+                      title="Törlés"
+                      onClick={() => {
+                        if (confirm(`Törlöd ezt a projektet: ${p.name}?`)) deleteProject(p.id);
+                      }}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 mb-3">
+                  <Badge variant="secondary" className="bg-zinc-800 text-zinc-300">
+                    {LANGS[p.lang]?.name || p.lang}
+                  </Badge>
+                  <Badge variant="secondary" className="bg-zinc-800 text-zinc-300">
+                    {p.files.length} fájl
+                  </Badge>
+                  {p.workflow.steps.length > 0 && (
+                    <Badge variant="secondary" className="bg-zinc-800 text-zinc-300">
+                      {p.workflow.steps.filter((s) => s.status === 'done').length}/{p.workflow.steps.length} wf lépés
+                    </Badge>
+                  )}
+                </div>
+
+                <div className="text-xs text-zinc-500 mb-3">
+                  {lines} sor · {p.chat.length} üzenet · frissítve: {new Date(p.updated).toLocaleString('hu-HU')}
+                </div>
+
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => switchTo(p.id)}
+                    className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold"
+                  >
+                    <PlayCircle className="size-4 mr-1" /> Megnyitás
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-zinc-700 text-zinc-300"
+                    title="Projekt letöltése ZIP-ben"
+                    onClick={() => exportZip(p)}
+                  >
+                    <Download className="size-4" /> ZIP
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      <p className="text-xs text-zinc-600 mt-6">
+        Sablonok: minden új projekt egy futtató-minimál tartalommal indul ({Object.keys(TEMPLATES).length} nyelvhez kész sablon) —
+        a Studio panelen komponensek, jelenetek és Workflow-lépéssor is adható hozzá.
+      </p>
+    </div>
+  );
+}

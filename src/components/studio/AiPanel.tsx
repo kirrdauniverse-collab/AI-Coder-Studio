@@ -1,0 +1,439 @@
+'use client';
+
+/* Kódstúdió — AI panel
+ * Chat a modellel: szolgáltató- és modellválasztás, kedvencek, tartalék mód,
+ * auto-beillesztés, ✨ prompt-segéd műfajvezérléssel, csatolások, súgóblokk,
+ * modellteszt (✅/❌ jelzésekkel), kód-beillesztés gomb az üzeneteken. */
+
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { useStudio } from '@/lib/studio/store';
+import type { ChatAttachmentInput } from '@/lib/studio/store';
+import { GENRES, GENRE_LABELS, PROVIDERS } from '@/lib/studio/constants';
+import { testModel } from '@/lib/studio/ai';
+import { extractCode } from '@/lib/studio/preview';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  CircleHelp,
+  Paperclip,
+  RefreshCw,
+  Send,
+  Sparkles,
+  Square,
+  Star,
+  Code2,
+  FlaskConical,
+  Quote,
+  Trash2,
+} from 'lucide-react';
+
+const HELP = [
+  { k: 'Szolgáltató + Modell', v: 'Itt választod ki, melyik AI írja a kódot. A ⟳ gomb lekéri a szolgáltató élő modelllistáját.' },
+  { k: '☆ Kedvenc', v: 'A megjelölt modellek ⭐ jellel előre sorolódnak, és a „Tartalék (kedvencek)” módban ezek lesznek a tartalékok sorban.' },
+  { k: 'Teszt / Kódteszt', v: 'Rövid próbahívás a kiválasztott modellel; az eredmény (✅ sikeres / ❌ sikertelen) a modell-listában látszik.' },
+  { k: 'Egyéni modell-azonosító', v: 'Olyan modell azonosító, ami nem szerepel a listában. A mellette lévő Megjegyzés mező jegyzetet fűz a modellhez (📝).' },
+  { k: 'Tartalék (kedvencek)', v: 'Ha az elsődleges modell hibát dob, a kedvencekkel (⭐) próbálkozik sorban.' },
+  { k: 'Auto-beillesztés', v: 'A válasz utolsó kódblokkja automatikusan a szerkesztőbe kerül (különben a „Kód beillesztése” gombbal teheted meg).' },
+  { k: '✨ Prompt-segéd', v: 'A laza kérésedet részletes, végrehajtható prompttá írja át. A mellette lévő Műfaj választóval játékfejlesztésre hangolható — a műfaj az AI-válaszokat és a Workflow-t is befolyásolja.' },
+  { k: '📎 Csatolás', v: 'Szöveges fájl (kód, JSON stb.) tartalma bekerül az üzenetbe; kép a látó modelleknek küldhető; más típusnál csak a név látszik.' },
+  { k: '⚡ Workflow', v: 'Lépésekre bontott, több modell közötti munkavégzés a Studio panel negyedik fülén.' },
+];
+
+export default function AiPanel() {
+  const project = useStudio((s) => s.projects.find((p) => p.id === s.activeId));
+  const settings = useStudio((s) => s.settings);
+  const busy = useStudio((s) => s.busy);
+  const send = useStudio((s) => s.send);
+  const stopChat = useStudio((s) => s.stopChat);
+  const clearChat = useStudio((s) => s.clearChat);
+  const applyMsgAt = useStudio((s) => s.applyMsgAt);
+  const improvePrompt = useStudio((s) => s.improvePrompt);
+  const setProvider = useStudio((s) => s.setProvider);
+  const setModel = useStudio((s) => s.setModel);
+  const setCustomModel = useStudio((s) => s.setCustomModel);
+  const toggleFav = useStudio((s) => s.toggleFav);
+  const setNote = useStudio((s) => s.setNote);
+  const setTestResult = useStudio((s) => s.setTestResult);
+  const setSetting = useStudio((s) => s.setSetting);
+  const refreshModels = useStudio((s) => s.refreshModels);
+  const modelsOf = useStudio((s) => s.modelsOf);
+  const getModel = useStudio((s) => s.getModel);
+  const infoOf = useStudio((s) => s.infoOf);
+
+  const [prompt, setPrompt] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [phOpen, setPhOpen] = useState(false);
+  const [phText, setPhText] = useState('');
+  const [phBusy, setPhBusy] = useState(false);
+  const [atts, setAtts] = useState<ChatAttachmentInput[]>([]);
+  const [testing, setTesting] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  const fileInRef = useRef<HTMLInputElement>(null);
+
+  const pid = settings.provider;
+  const model = getModel(pid);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [project?.chat.length, busy]);
+
+  if (!project) return null;
+
+  const doSend = async () => {
+    const t = prompt.trim();
+    if (!t) return;
+    setPrompt('');
+    await send(t, atts);
+    setAtts([]);
+  };
+
+  const doImprove = async () => {
+    const raw = prompt.trim();
+    if (!raw) {
+      toast.warning('Írd be a kérésed a mezőbe, és azt javítom');
+      return;
+    }
+    setPhBusy(true);
+    setPhOpen(true);
+    setPhText('…');
+    try {
+      const better = await improvePrompt(raw);
+      setPhText(better);
+    } catch (e) {
+      setPhText('');
+      toast.error('Prompt-segéd hiba: ' + (e instanceof Error ? e.message : e));
+    } finally {
+      setPhBusy(false);
+    }
+  };
+
+  const onFiles = async (files: FileList | null) => {
+    if (!files) return;
+    const n = files.length;
+    const next: ChatAttachmentInput[] = [...atts];
+    for (const f of Array.from(files)) {
+      if (f.type.startsWith('image/')) {
+        const dataUrl = await new Promise<string>((res) => {
+          const r = new FileReader();
+          r.onload = () => res(String(r.result));
+          r.readAsDataURL(f);
+        });
+        next.push({ kind: 'image', name: f.name, dataUrl });
+      } else if (/\.(txt|json|js|ts|jsx|tsx|html|css|md|csv|xml|yml|yaml|py)$/i.test(f.name)) {
+        const text = await f.text();
+        next.push({ kind: 'text', name: f.name, text });
+      } else {
+        next.push({ kind: 'binary', name: f.name });
+      }
+    }
+    setAtts(next);
+    toast.info(`${n} fájl csatolva`);
+  };
+
+  const doTest = async (codeTest: boolean) => {
+    if (testing) return;
+    setTesting(true);
+    const label = `${PROVIDERS[pid]?.name || pid} · ${model}`;
+    try {
+      const out = await testModel(pid, model, codeTest);
+      setTestResult(pid, model, true);
+      toast.success(`${label}: válaszolt — „${(out || '').slice(0, 60)}${out && out.length > 60 ? '…' : ''}”`);
+    } catch (e) {
+      setTestResult(pid, model, false);
+      toast.error(`${label}: ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const modelList = modelsOf(pid).slice();
+  modelList.sort((a, b) => (infoOf(pid, b[0]).fav ? 1 : 0) - (infoOf(pid, a[0]).fav ? 1 : 0));
+
+  return (
+    <div className="flex flex-col h-full min-h-0 bg-zinc-950">
+      {/* Vezérlősáv 1: szolgáltató + modell + frissítés + kedvenc */}
+      <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-zinc-800">
+        <Select value={pid} onValueChange={(v) => setProvider(v)} aria-label="AI szolgáltató">
+          <SelectTrigger className="h-7 text-[11px] flex-1 min-w-0 bg-zinc-900 border-zinc-700" title="Az AI szolgáltató (kulcs a Beállításokban adható meg)">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(PROVIDERS).map(([k, p]) => (
+              <SelectItem key={k} value={k} className="text-[11px]">
+                {p.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={model}
+          onValueChange={(v) => setModel(pid, v)}
+          aria-label="Modell"
+        >
+          <SelectTrigger className="h-7 text-[11px] flex-1 min-w-0 bg-zinc-900 border-zinc-700" title="A modell — a ⭐ kedvencek előre sorolódnak; ✅/❌ a teszteredmény, 📝 a megjegyzés">
+            <SelectValue placeholder="(nincs modell)" />
+          </SelectTrigger>
+          <SelectContent>
+            {modelList.length === 0 && <div className="px-3 py-2 text-[11px] text-zinc-500">Nincs modell — frissítsd a listát, vagy adj meg egyéni azonosítót.</div>}
+            {modelList.map(([id, name, task]) => {
+              const info = infoOf(pid, id);
+              const marks = (info.test ? (info.test.ok ? ' ✅' : ' ❌') : '') + (info.note ? ' 📝' : '');
+              return (
+                <SelectItem key={id} value={id} className="text-[11px]">
+                  {info.fav ? '⭐ ' : ''}
+                  {name}
+                  {task ? ` [${task}]` : ''}
+                  {marks}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 text-zinc-400 hover:text-emerald-300"
+          title="Modelllista frissítése (élő lekérdezés)"
+          onClick={() => refreshModels(pid)}
+        >
+          <RefreshCw className="size-3.5" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 text-zinc-400 hover:text-amber-300"
+          title="Kedvenc be/ki: a kedvencek előre sorolódnak, és a Tartalék mód ezekkel próbálkozik, ha a fő modell hibázik"
+          onClick={() => toggleFav(pid, model)}
+        >
+          {infoOf(pid, model).fav ? <Star className="size-4 fill-amber-400 text-amber-400" /> : <Star className="size-4" />}
+        </Button>
+      </div>
+
+      {/* Vezérlősáv 2: egyéni modell + megjegyzés */}
+      <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-zinc-800">
+        <input
+          value={settings.custom[pid] || ''}
+          onChange={(e) => setCustomModel(pid, e.target.value.trim())}
+          placeholder="Egyéni modell-azonosító (ha nem listás)"
+          title="Egyéni modell-azonosító: itt írhatod be kézzel a modell nevét, ha még nem szerepel a listában"
+          className="h-7 flex-1 min-w-0 text-[11px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200"
+          aria-label="Egyéni modell-azonosító"
+        />
+        <input
+          value={infoOf(pid, model).note}
+          onChange={(e) => setNote(pid, model, e.target.value)}
+          placeholder="Megjegyzés a modellhez (📝)"
+          title="Megjegyzés: saját jegyzet a modellhez — a listában 📝 jellel látszik"
+          className="h-7 flex-1 min-w-0 text-[11px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200"
+          aria-label="Megjegyzés a modellhez"
+        />
+      </div>
+
+      {/* Vezérlősáv 3: kapcsolók + tesztek */}
+      <div className="flex items-center gap-3 px-2 py-1.5 border-b border-zinc-800 flex-wrap">
+        <label className="flex items-center gap-1.5 text-[11px] text-zinc-300" title="Ha az elsődleges modell hibát dob, a kedvencekkel (⭐) próbálkozik sorban">
+          <Checkbox checked={settings.fallback} onCheckedChange={(v) => setSetting('fallback', !!v)} className="size-3.5" />
+          Tartalék (kedvencek)
+        </label>
+        <label className="flex items-center gap-1.5 text-[11px] text-zinc-300" title="Sikeres válasz után az első kódblokk automatikusan a szerkesztőbe kerül">
+          <Checkbox checked={settings.autoApply} onCheckedChange={(v) => setSetting('autoApply', !!v)} className="size-3.5" />
+          Auto-beillesztés
+        </label>
+        <div className="flex-1" />
+        <Button variant="outline" size="sm" className="h-6 text-[11px] px-2 border-zinc-700 text-zinc-300" disabled={testing} onClick={() => doTest(false)} title="Rövid próbahívás a modellel">
+          <FlaskConical className="size-3 mr-1" /> {testing ? 'Fut…' : 'Teszt'}
+        </Button>
+        <Button variant="outline" size="sm" className="h-6 text-[11px] px-2 border-zinc-700 text-zinc-300" disabled={testing} onClick={() => doTest(true)} title="Rövid kódírási próba a modellel">
+          <Code2 className="size-3 mr-1" /> Kódteszt
+        </Button>
+      </div>
+
+      {/* Súgó blokk */}
+      <div className="px-2 py-1.5 border-b border-zinc-800 flex items-center">
+        <button
+          className="flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-zinc-200"
+          onClick={() => setHelpOpen((v) => !v)}
+          title="Mit csinálnak az AI-vezérlők?"
+        >
+          <CircleHelp className="size-3.5" /> AI súgó — mit csinálnak a vezérlők?
+        </button>
+      </div>
+      {helpOpen && (
+        <div className="px-3 py-2 border-b border-zinc-800 bg-zinc-900/60 space-y-1.5 max-h-56 overflow-y-auto">
+          {HELP.map((h) => (
+            <div key={h.k} className="text-[11px] leading-snug">
+              <b className="text-zinc-200">{h.k}</b>: <span className="text-zinc-400">{h.v}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Chat */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2">
+        {project.chat.length === 0 && (
+          <div className="text-[12px] text-zinc-500 leading-relaxed pt-4">
+            Írd le, mit szeretnél — pl. „Készíts egy kígyójátékot, mobilra is működjön”. Az AI megírja a teljes fájlt,
+            és az előnézetben azonnal látod. A válasz utolsó kódblokkja a „Kód beillesztése” gombbal kerül a szerkesztőbe.
+          </div>
+        )}
+        {project.chat.map((m, i) => {
+          const isNotice = m.meta === 'notice';
+          const hasCode = m.role === 'assistant' && /```/.test(m.content);
+          return (
+            <div
+              key={i}
+              className={
+                isNotice
+                  ? 'text-[11px] text-amber-400/90 bg-amber-500/5 border border-amber-500/20 rounded px-2 py-1'
+                  : m.role === 'user'
+                    ? 'self-end ml-8 bg-zinc-800/80 rounded-lg px-3 py-2 text-[12px] text-zinc-100 whitespace-pre-wrap break-words'
+                    : 'mr-4 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-[12px] text-zinc-200 whitespace-pre-wrap break-words'
+              }
+            >
+              {isNotice ? (
+                m.content
+              ) : (
+                <>
+                  {m.content.split(/(```[\s\S]*?```)/g).map((part, j) =>
+                    part.startsWith('```') ? (
+                      <pre key={j} className="mt-1 mb-1 p-2 bg-zinc-950 border border-zinc-800 rounded overflow-x-auto text-[10.5px] font-mono text-emerald-200/90 max-h-48 overflow-y-auto">
+                        {part.slice(0, 400) + (part.length > 400 ? '\n… (a teljes kód a „Kód beillesztése” gombbal jön)' : '')}
+                      </pre>
+                    ) : (
+                      <span key={j}>{part}</span>
+                    )
+                  )}
+                  {m.atts && m.atts.length > 0 && (
+                    <div className="mt-1 text-[10px] text-zinc-500">📎 {m.atts.map((a) => a.name).join(', ')}</div>
+                  )}
+                  <div className="flex items-center gap-2 mt-1.5">
+                    {hasCode && (
+                      <Button size="sm" className="h-6 text-[10.5px] px-2 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold" onClick={() => applyMsgAt(i)}>
+                        ⤵ Kód beillesztése
+                      </Button>
+                    )}
+                    {m.meta && m.meta !== 'notice' && <span className="text-[10px] text-zinc-600">{m.meta}</span>}
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })}
+        {busy && <div className="text-[11px] text-emerald-400 animate-pulse">Az AI gondolkodik…</div>}
+        <div ref={chatEndRef} />
+      </div>
+
+      {/* Prompt-segéd eredmény */}
+      {phOpen && (
+        <div className="mx-2 mb-1.5 p-2 bg-zinc-900 border border-zinc-700 rounded">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[10.5px] text-zinc-400">✨ Javított prompt — szerkeszthető. Elküldheted így, vagy visszaírhatod a mezőbe.</span>
+            <button className="text-zinc-500 hover:text-zinc-300 text-xs" onClick={() => setPhOpen(false)}>×</button>
+          </div>
+          <Textarea value={phText} onChange={(e) => setPhText(e.target.value)} className="min-h-20 text-[11px] bg-zinc-950 border-zinc-700" />
+          <div className="flex gap-2 mt-1.5">
+            <Button size="sm" className="h-6 text-[10.5px] px-2 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold" disabled={phBusy || !phText.trim()} onClick={() => { setPrompt(phText); setPhOpen(false); }}>
+              ↩ Vissza a mezőbe
+            </Button>
+            <Button size="sm" className="h-6 text-[10.5px] px-2 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold" disabled={phBusy || !phText.trim()} onClick={() => { setPhOpen(false); setPrompt(''); send(phText, atts); setAtts([]); }}>
+              ➤ Elküldés így
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Csatolmány lista */}
+      {atts.length > 0 && (
+        <div className="flex flex-wrap gap-1 mx-2 mb-1">
+          {atts.map((a, i) => (
+            <span key={i} className="inline-flex items-center gap-1 text-[10px] bg-zinc-900 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-300">
+              {a.kind === 'image' ? '🖼' : a.kind === 'text' ? '📄' : '📦'} {a.name}
+              <button className="text-zinc-500 hover:text-rose-300" onClick={() => setAtts(atts.filter((_, j) => j !== i))}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Bemenet */}
+      <div className="p-2 border-t border-zinc-800">
+        <div className="flex items-end gap-1.5">
+          <Textarea
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                doSend();
+              }
+            }}
+            placeholder="Mit építsünk? (Ctrl+Enter = küldés)"
+            className="min-h-[64px] max-h-40 text-[12px] bg-zinc-900 border-zinc-700"
+            aria-label="AI kérés"
+          />
+          <div className="flex flex-col gap-1">
+            <input ref={fileInRef} type="file" multiple className="hidden" onChange={(e) => onFiles(e.target.files)} />
+            <Button variant="ghost" size="icon" className="size-7 text-zinc-400 hover:text-zinc-200" title="Fájl csatolása (szöveg/kép)" onClick={() => fileInRef.current?.click()}>
+              <Paperclip className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" className="size-7 text-zinc-400 hover:text-amber-300" title="Prompt-segéd: javítja a kérésedet — a Műfaj választóhoz igazodva" onClick={doImprove} disabled={phBusy}>
+              <Sparkles className="size-4" />
+            </Button>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 mt-1.5">
+          {/* a Radix Select nem fogad üres stringet — az „Általános” a 'altalanos' sentinel */}
+          <Select
+            value={settings.genre || 'altalanos'}
+            onValueChange={(v) => setSetting('genre', v === 'altalanos' ? '' : v)}
+          >
+            <SelectTrigger className="h-6 text-[10.5px] w-[170px] bg-zinc-900 border-zinc-700" title="Műfaji irány: a ✨ prompt-segéd, az AI válaszok és a Workflow rendszerüzenete ehhez a műfajhoz hangolódik">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="altalanos" className="text-[11px]">
+                {GENRE_LABELS['']}
+              </SelectItem>
+              {Object.keys(GENRES).map((k) => (
+                <SelectItem key={k} value={k} className="text-[11px]">
+                  {GENRE_LABELS[k] || k}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div className="flex-1" />
+          {busy ? (
+            <Button size="sm" variant="outline" className="h-7 border-rose-700 text-rose-300" onClick={stopChat}>
+              <Square className="size-3 mr-1" /> Stop
+            </Button>
+          ) : (
+            <Button size="sm" className="h-7 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold" onClick={doSend} disabled={!prompt.trim()}>
+              <Send className="size-3.5 mr-1" /> Küldés
+            </Button>
+          )}
+          {project.chat.length > 0 && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7 text-zinc-500 hover:text-rose-300"
+              title="Chat előzmények törlése"
+              onClick={() => {
+                if (confirm('Törlöd a chat előzményeit ennél a projektnél?')) clearChat();
+              }}
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          )}
+        </div>
+        <div className="text-[9.5px] text-zinc-600 mt-1 flex items-center gap-1">
+          <Quote className="size-2.5" /> A válaszok magyarul jönnek; a teljes fájl egy kódblokkban — ahogy a Kódstúdió megkívánja.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// az utolsó kódblokk kinyerése — a Workflow és az auto-beillesztés is ezt használja
+export { extractCode };

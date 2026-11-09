@@ -1,0 +1,206 @@
+'use client';
+
+/* Kódstúdió — Workflow Manager (a Studio 4. füle)
+ * Lépésekre bontott, több modell közötti munkavégzés:
+ * - A lépések sorban, automatikusan futnak (vegyes mód); Stop gomb bármikor.
+ * - Minden lépés kimenete kontextusként továbbadódik a következőnek.
+ * - A ✅ kész lépések nem futnak újra (folytatás Stop után); a lépés
+ *   szövegének/modelljének módosítása visszaállítja „vár” állapotra.
+ * - Eredmény megjelenítése lépésenként; „⤵ Kód a szerkesztőbe” gombbal
+ *   az utolsó kódblokk a szerkesztőbe illeszthető. */
+
+import { useStudio } from '@/lib/studio/store';
+import { PROVIDERS } from '@/lib/studio/constants';
+import { extractCode } from '@/lib/studio/preview';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Plus, Square, Play, Trash2, Gamepad2, Eye, ChevronUp, ChevronDown, X } from 'lucide-react';
+import { toast } from 'sonner';
+
+const WF_STATUS: Record<string, [string, string]> = {
+  pending: ['− vár', ''],
+  run: ['⏳ fut…', 'text-amber-300'],
+  done: ['✅ kész', 'text-emerald-300'],
+  error: ['❌ hiba', 'text-rose-300'],
+  stopped: ['■ megállítva', 'text-zinc-400'],
+};
+
+export default function WorkflowTab() {
+  const project = useStudio((s) => s.projects.find((p) => p.id === s.activeId));
+  const wfBusy = useStudio((s) => s.wfBusy);
+  const st = useStudio();
+
+  if (!project) return null;
+  const wf = project.workflow;
+  const steps = wf.steps;
+  const done = steps.filter((s) => s.status === 'done' && s.result);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <Button size="sm" variant="outline" className="h-7 text-[11px] border-zinc-700 text-zinc-300" onClick={() => st.wfAddStep()}>
+          <Plus className="size-3.5 mr-1" /> Lépés
+        </Button>
+        <Button size="sm" variant="outline" className="h-7 text-[11px] border-zinc-700 text-zinc-300" onClick={() => { if (confirm('A 🎮 Játék sablon 4 lépést tölt be (terv → játszható alap → csiszolás → végső átvizsgálás). A meglévő lépések cserélődnek. Folytatod?')) st.wfPresetGame(); }} title="Tipikus játékfejlesztési lépéssor beszúrása">
+          <Gamepad2 className="size-3.5 mr-1" /> Játék sablon
+        </Button>
+        <div className="flex-1" />
+        <Button size="sm" className="h-7 text-[11px] bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold" disabled={wfBusy} onClick={() => st.wfRun()}>
+          <Play className="size-3.5 mr-1" /> Indítás
+        </Button>
+        <Button size="sm" variant="outline" className="h-7 text-[11px] border-rose-800 text-rose-300" disabled={!wfBusy} onClick={() => st.wfStop()}>
+          <Square className="size-3.5 mr-1" /> Stop
+        </Button>
+        <Button size="sm" variant="ghost" className="h-7 text-[11px] text-zinc-400 hover:text-rose-300" onClick={() => { if (steps.length && confirm('Törlöd a teljes lépéssort az eredményekkel együtt?')) st.wfClearSteps(); }} title="A teljes lépéssor törlése">
+          <Trash2 className="size-3.5 mr-1" /> Törlés
+        </Button>
+      </div>
+
+      <div className="text-[10.5px] leading-snug text-zinc-500">
+        A lépések sorban, automatikusan futnak; minden lépés kimenete kontextusként továbbadódik a következőnek. A futás a ■ Stop
+        gombbal bármikor megszakítható — a kész részeredmények megmaradnak. Hiba esetén a futás megáll. A már ✅ kész lépések
+        nem futnak újra; ha egy lépés szövegét vagy modelljét módosítod, az a lépés újrafut. Az eredmény a lépés alatt jelenik
+        meg, onnan illeszthető a szerkesztőbe.
+      </div>
+
+      {steps.length === 0 && (
+        <div className="text-[11.5px] text-zinc-500 border border-dashed border-zinc-800 rounded-lg p-4 text-center">
+          Még nincs lépés. Adj hozzá egyet a „+ Lépés” gombbal, vagy használd a 🎮 Játék sablont.
+        </div>
+      )}
+
+      {steps.map((s, i) => {
+        const [label, cls] = WF_STATUS[s.status] || WF_STATUS.pending;
+        const models = st.modelsOf(s.pid).slice();
+        const sel = s.model || st.getModel(s.pid);
+        if (sel && !models.some((m) => m[0] === sel)) models.unshift([sel, sel, 'text']);
+        const block = s.result ? extractCode(s.result) : null;
+        return (
+          <div key={s.id} className={`rounded-lg border p-2.5 ${s.status === 'run' ? 'border-amber-500/50 bg-amber-500/5' : s.status === 'done' ? 'border-emerald-600/40 bg-emerald-500/5' : s.status === 'error' ? 'border-rose-700/50 bg-rose-500/5' : 'border-zinc-800 bg-zinc-900/50'}`}>
+            <div className="flex items-center gap-1.5 mb-2 flex-wrap">
+              <strong className="flex-1 text-[12px] text-zinc-200">{i + 1}. lépés</strong>
+              <span className={`text-[10.5px] ${cls}`}>{label}</span>
+              <Button variant="ghost" size="icon" className="size-6 text-zinc-400" title="Lépés feljebb" onClick={() => st.wfMoveStep(s.id, -1)}>
+                <ChevronUp className="size-3.5" />
+              </Button>
+              <Button variant="ghost" size="icon" className="size-6 text-zinc-400" title="Lépés lejjebb" onClick={() => st.wfMoveStep(s.id, 1)}>
+                <ChevronDown className="size-3.5" />
+              </Button>
+              <Button variant="ghost" size="icon" className="size-6 text-zinc-400 hover:text-rose-300" title="Lépés törlése" onClick={() => st.wfDelStep(s.id)}>
+                <X className="size-3.5" />
+              </Button>
+            </div>
+            <Textarea
+              defaultValue={s.prompt}
+              onBlur={(e) => st.wfUpdStep(s.id, 'prompt', e.target.value)}
+              className="min-h-[56px] text-[11.5px] bg-zinc-950 border-zinc-700"
+              placeholder="Mit csináljon a modell ebben a lépésben? (pl. Tervezd meg a játék menetét, még kód nélkül)"
+            />
+            <div className="flex gap-1.5 mt-1.5">
+              <Select value={s.pid} onValueChange={(v) => st.wfSetStepProvider(s.id, v)}>
+                <SelectTrigger className="h-7 text-[11px] w-[46%] bg-zinc-950 border-zinc-700" title="A lépés szolgáltatója">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(PROVIDERS).map(([k, p]) => (
+                    <SelectItem key={k} value={k} className="text-[11px]">
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={sel} onValueChange={(v) => st.wfUpdStep(s.id, 'model', v)}>
+                <SelectTrigger className="h-7 text-[11px] flex-1 min-w-0 bg-zinc-950 border-zinc-700" title="A lépés modellje">
+                  <SelectValue placeholder="(modell)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {models.map(([id, name, task]) => (
+                    <SelectItem key={id} value={id} className="text-[11px]">
+                      {name}
+                      {task ? ` [${task}]` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {s.meta && <div className="text-[10px] text-zinc-500 mt-1">{s.meta}</div>}
+            {s.result && (
+              <div className="mt-2">
+                <pre className="p-2 bg-zinc-950 border border-zinc-800 rounded text-[10.5px] font-mono text-zinc-300 max-h-44 overflow-auto whitespace-pre-wrap break-words">
+                  {s.result.slice(0, 600) + (s.result.length > 600 ? '\n…' : '')}
+                </pre>
+                <div className="flex gap-2 mt-1.5">
+                  <Button
+                    size="sm"
+                    className="h-6 text-[10.5px] px-2 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold"
+                    onClick={() => {
+                      const code = block ? block.code : s.result;
+                      const langHint = block?.lang;
+                      if (st.applyCode(code, langHint)) {
+                        toast.success('Kód beillesztve a szerkesztőbe');
+                        st.setView('code');
+                      }
+                    }}
+                    title="A válasz utolsó kódblokkjának beillesztése a szerkesztőbe"
+                  >
+                    ⤵ Kód a szerkesztőbe
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-6 text-[10.5px] px-2 border-zinc-700 text-zinc-300"
+                    onClick={() => {
+                      const w = window.open('', '_blank');
+                      w?.document.write('<pre style="white-space:pre-wrap;font:12px monospace;padding:12px">' + s.result.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c] || c) + '</pre>');
+                      w?.document.close();
+                    }}
+                    title="Teljes eredmény megnyitása új ablakban"
+                  >
+                    <Eye className="size-3 mr-1" /> Teljes szöveg
+                  </Button>
+                </div>
+              </div>
+            )}
+            {s.error && <div className="text-[10.5px] text-rose-300 mt-1.5">{s.error}</div>}
+          </div>
+        );
+      })}
+
+      {done.length > 0 && (
+        <div className="border-t border-zinc-800 pt-3">
+          <strong className="text-[12px] text-zinc-200">Összefűzött eredmény ({done.length}/{steps.length} lépés kész)</strong>
+          <div className="flex gap-2 mt-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-[11px] border-zinc-700 text-zinc-300"
+              onClick={() => {
+                const combined = done.map((s) => `— ${steps.indexOf(s) + 1}. lépés (${s.meta || 'kész'}) —\n\n` + s.result).join('\n\n');
+                const w = window.open('', '_blank');
+                w?.document.write('<pre style="white-space:pre-wrap;font:12px monospace;padding:12px">' + combined.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c] || c) + '</pre>');
+                w?.document.close();
+              }}
+            >
+              <Eye className="size-3.5 mr-1" /> Megtekintés
+            </Button>
+            <Button
+              size="sm"
+              className="h-7 text-[11px] bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold"
+              onClick={() => {
+                const last = done[done.length - 1];
+                const b = extractCode(last.result);
+                if (st.applyCode(b ? b.code : last.result, b?.lang)) {
+                  toast.success('Kód beillesztve a szerkesztőbe');
+                  st.setView('code');
+                }
+              }}
+            >
+              ⤵ Utolsó kód a szerkesztőbe
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

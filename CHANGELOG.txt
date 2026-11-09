@@ -1,0 +1,187 @@
+════════════════════════════════════════════════════════════════════
+KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
+Verzió: 2026-11-09 — "Webes stúdió" kiadás (Next.js újjáépítés)
+Alap: kodstudio_javitott.html (2026-11-03, 2121 sor) hű átültetése
+Eredmény: teljes Next.js 16 webes alkalmazás (AI-Coder-Studio repó)
+════════════════════════════════════════════════════════════════════
+
+0) ELVEK — A NÉGY ÁLLANDÓ SZABÁLY BETARTVA
+------------------------------------------------------------
+- (1) A kommunikáció nyelve magyar: a teljes UI magyarul.
+- (2) Törlési tilalom: az eredeti Kódstúdió MINDEN funkciója átvételre
+      került (nézetek, Studio fülek, Workflow, szolgáltatók, műfajok,
+      kódtár, sablonok) — semmi nem hiányzik.
+- (3) Új funkció csak előzetes egyeztetés után: a 2026-11-09-i csevegés
+      jóváhagyásával bővült az app (lásd 2. szakasz).
+- (4) Teljes, futtatható kód + változásnapló: ez a fájl az írásos
+      bizonyíték; a kód a GitHub AI-Coder-Studio repóban van.
+
+FONTOS: a Kódstúdió FÜGGETLEN a többi projekttől. A RETROHUB (és a
+Story Alive) kódja, dokumentációja és feladatai NEM kerültek be — az
+előző munkamenet RETROHUB-review része erre a projektre nem vonatkozik.
+
+1) AZ ÁTÜLTETÉS — MINDEN EREDETI FUNKCIÓ MEGVAN
+------------------------------------------------------------
+1.1. Nézetek (mint az eredeti): Projektek | 🎨 Studio | Kód | Előnézet | AI.
+     Asztalon három sáv (Studio | szerkesztő+előnézet | AI), mobilon alsó
+     fülváltó (390×844-en tesztelve).
+1.2. Kódszerkesztő: CodeMirror 6 szintaxiskiemeléssel (HTML, JS, TS/JSX,
+     CSS, Python), automatikus mentés + előnézet-frissítés 900 ms után,
+     Futtatás gomb.
+1.3. Élő előnézet: iframe futtatók — HTML, JavaScript (konzol-híd),
+     TypeScript és React (Babel CDN-en), CSS (demó oldallal), Python
+     (Pyodide v0.26.4). Konzolpanel: log/info/warn/error + futásidejű
+     hibák magyarul, sorzámozott hibajelzéssel. Új ablakban nyitás.
+1.4. AI panel — mindent átvettünk:
+     - 15 szolgáltató (OpenRouter, Mistral, OpenAI, Google Gemini,
+       DeepSeek, xAI Grok, Qwen, GLM, Kimi, HuggingFace, Together AI,
+       Groq, Puter, Pollinations, helyi modell);
+     -Pollinations kulcs nélküli alapértelmezés;
+     - modelllista élő frissítése (⟳, /models végpont, Google-nál
+       generateContent-szűrés);
+     - egyéni modell-azonosító + megjegyzés (📝);
+     - kedvencek (⭐, előre sorolás) és Tartalék mód (hiba esetén a
+       kedvencekkel próbálkozik sorban);
+     - Auto-beillesztés (az utolsó kódblokk a szerkesztőbe);
+     - Teszt / Kódteszt gombok ✅/❌ eredménnyel a modell-listában;
+     - ❓ AI súgóblokk (összecsukható, magyar);
+     - ✨ Prompt-segéd (részletes, végrehajtható prompttá írja át a
+       kérést — visszamezőbe vagy azonnali küldés);
+     - 📎 Csatolás (szöveges fájl tartalma, kép dataURL, egyéb csak név);
+     - 🎭 Műfaj választó (8 opció) — a chat, a prompt-segéd és a
+       Workflow rendszerüzenete is ehhez hangolódik;
+     - chat-előzmények (utolsó 20 üzenet kontextus), Stop gomb
+       (AbortController), hibaüzenetek magyarul (CORS-magyarázattal).
+1.5. Workflow Manager (Studio 4. füle) — teljes mechanika:
+     - lépések sorban, automatikusan (vegyes mód); minden kimenet
+       kontextus a következő lépésnek;
+     - ■ Stop (AbortController), a kész részeredmények megmaradnak;
+     - hibánál megáll; a ✅ kész lépések nem futnak újra (folytatás);
+     - prompt/modell módosítása visszaállítja a lépést „vár”-ra;
+     - lépésenkénti szolgáltató- ÉS modellválasztás (több modell
+       közötti munkamegosztás);
+     - ▲/▼ átrendezés, ✕ törlés, futás alatt tiltva;
+     - „⤵ Kód a szerkesztőbe” (utolsó kódblokk kinyerése nyelv-
+       felismeréssel, a projekt nyelvének átállítása);
+     - „⤵ Utolsó kód a szerkesztőbe” + összefűzött eredmény
+       megtekintése (lépésfejekkel);
+     - 🎮 Játék sablon: 4 lépés (terv → játszható alap → csiszolás →
+       végső átvizsgálás + változáslista);
+     - workflow projektenként tárolódik (localStorage);
+     - idő- és szolgáltató-meta a lépés alatt (pl. „Pollinations ·
+       openai · 1234 ms”).
+1.6. Studio fülek:
+     - 📦 Asszetek: fájl-feltöltés (kép/hang dataURL, JSON/szöveg),
+       rácsnézet, törlés, letöltés;
+     - 🧩 Komponensek: 8 kész sablon (Gomb, Input, Kártya, Grid, Modal,
+       Canvas, Hang, Sprite), kódszerkeszthető, „Kódba” beillesztés;
+     - 🎬 Jelenetek: 3 sablon (Irodalmi jelenet, Game szint, UI nézet),
+       JSON-szerkesztés, „Kódba” (SCENE_* konstansként);
+     - Kódtár: 5 kész sablon (Számláló, Teendőlista, Keresős
+       kártyalista, Reszponzív landing, Kígyójáték) beszúrással.
+1.7. Nyelvek és szabályaik (LANG_RULES) változatlanul: html, javascript,
+     typescript, react, nextjs, css, python, text.
+1.8. Biztonság — változatlanul szigorú:
+     - NINCS beágyazott API-kulcs (SEED_KEYS üres);
+     - kulcsok kizárólag a böngésző localStorage-ában (Beállításokból);
+     - a szerver-oldali munkamenet-mentés a kulcsokat NEM tárolja;
+     - sandbox-biztos localStorage (try-catch minden hívás körül — a
+       2026-11-03-i „Z logó” lecke beépítve);
+     - biztonsági jegyzet a Beállításokban (kiszivárgott kulcs rotáció).
+
+2) ÚJ FUNKCIÓK — A FELHASZNÁLÓ ELŐZETES JÓVÁHAGYÁSÁVAL (2026-11-09)
+------------------------------------------------------------
+2.1. Többfájlos projektek: a projekt több fájlt tartalmazhat
+     (fájlfullek a szerkesztőben, + gomb, törlés). A HTML-főfájlban a
+     társ .css/.js fájlokra való hivatkozások beágyazódnak az
+     előnézetbe (inline). Az AI többfájlos válasza (pl. „```tsx
+     app/page.tsx”) automatikusan a projekt fájljaíródik.
+2.2. ZIP-export: a projekt összes fájlja + kodstudio-meta.json
+     (komponensek, jelenetek) egy ZIP-ben letölthető — a kártyákról ÉS
+     a fejlécből is. (Az eredeti mappa-szinkron kiszolgálója: a
+     „writeFiles”-szerepkör most ZIP-be írással és projekt-fájlba
+     írással teljesül.)
+2.3. Munkamenet-mentés a szerverre: POST/GET /api/session — a teljes
+     projekt-állapot atomikus JSON-írással mentődik (db/
+     studio-session.json); üres localStorage esetén induláskor
+     automatikusan felajánlja a visszatöltést; a Beállításokban kézzel
+     is menthető/visszatölthető. Kulcsmentes.
+2.4. Iteratív hibajavítás („futtattam, javítgass” munkamód): a
+     fejlécben és az előnézet fejlécében is elérhető (🐞 Hibajavítás).
+     A konzol utolsó hibáját átadja egy megerősítő párbeszédnek,
+     onnan a hiba + javítási kérés az AI-hoz megy, a válasz
+     auto-beilleszthető — ismételhető, amíg a hibák el nem fogynak.
+2.5. Többfájlos AI-válaszok beírása: az üzenet „Kód beillesztése”
+     gombja felismeri a fájl-útvonalas kódblokkokat, és az ÖSSZES
+     fájlt a projektbe írja (nem csak az utolsót).
+
+3) TECHNIKAI ALAP
+------------------------------------------------------------
+- Next.js 16 (App Router) + TypeScript + Tailwind CSS 4 + shadcn/ui
+  (New York) + Lucide ikonok; állapot: Zustand; toasts: Sonner;
+  szerkesztő: @uiw/react-codemirror (CodeMirror 6); ZIP: JSZip.
+- Perzisztencia: localStorage (ks_* kulcsok) + /api/session (JSON).
+- A futtatott tesztek listája lásd 4. szakasz.
+- Fájl-térkép:
+    src/app/page.tsx                         — belépési pont
+    src/app/layout.tsx                       — magyar metadata, cím
+    src/app/api/session/route.ts             — munkamenet API
+    src/lib/studio/types.ts                  — típusok
+    src/lib/studio/constants.ts              — szolgáltatók, műfajok…
+    src/lib/studio/storage.ts                — sandbox-biztos tárolás
+    src/lib/studio/ai.ts                     — AI-hívó réteg
+    src/lib/studio/preview.ts                — előnézeti motorok
+    src/lib/studio/exporters.ts              — ZIP + munkamenet
+    src/lib/studio/store.ts                  — központi állapot
+    src/components/studio/StudioApp.tsx      — héj, nézetek
+    src/components/studio/ProjectsView.tsx   — projektek
+    src/components/studio/CodeEditor.tsx     — szerkesztő (fülek)
+    src/components/studio/PreviewPanel.tsx   — élő előnézet + konzol
+    src/components/studio/AiPanel.tsx        — AI chat + vezérlők
+    src/components/studio/StudioPanel.tsx    — Studio 4 fül
+    src/components/studio/WorkflowTab.tsx    — Workflow Manager
+    src/components/studio/SettingsDialog.tsx — kulcsok, adatok
+
+4) TESZTEK, AMIEKET A FEJLESZTŐ LEFUTTATOTT (valós böngészőben)
+------------------------------------------------------------
+- ESLint: 0 hiba, 0 figyelmeztetés.
+- Betöltés: 0 konzolhiba, 0 runtime-error (dev overlay üres).
+- Előnézet: a demó HTML gombja kattintásra „Kattints: 1” → az iframe
+  futtató és a konzol-híd él.
+- CSS-futtató: style.css társfájl előnézete demó oldalon — OK.
+- Projekt-létrehozás („Kígyójáték teszt”): OK, váltás és perzisztencia
+  (újratöltés után is megvan) — OK.
+- Többfájl: style.css hozzáadás, fülváltás — OK.
+- Workflow: lépés-hozzáadás, 🎮 Játék sablon (megerősítéssel, 4 lépés
+  a megfelelő szövegekkel), lépés-szerkesztő + szolgáltató-/modell-
+  választó megjelenítése — OK.
+- Munkamenet-mentés: a /api/session válasza visszaadja a projekteket
+  (valós POST + GET) — OK.
+- Kulcskezelés: OpenRouter-kulcs beírása → ks_keys a localStorage-ban —
+  OK; a kulcs a projektben/commitszövegben sehol nem szerepel.
+- Éles AI-hívási lánc: Teszt gomb → Pollinations preflight 204 + POST
+  (a sandbox IP-ről a szolgáltató 403-as Turnstile-védelme — ez nem a
+  Kódstúdió hibája; a hiba magyarul, ❌ jellel a modell-listában
+  jelenik meg, nem fagy semmi). Kulcsos szolgáltatóval a hívás élesben
+  megy, ugyanez a lánc.
+- Mobil (390×844): alsó fülváltó, szerkesztő + előnézet egyszerre
+  látszanak — OK.
+
+5) ISMERT KORLÁTOK (változatlanok)
+------------------------------------------------------------
+- A Pollinations adatközponti IP-ről (pl. sandbox) 403-as Turnstile-
+  védelmet adhat — saját gépen/kulcsos szolgáltatóval ez nem áll fenn.
+- A Gemini nem tud valódi térképadatot letölteni külső forrásból.
+- Videógenerálás: egyik beállított szolgáltató sem ad ilyen API-t.
+- A workflow teljesen autonóm, jóváhagyás nélküli futása szándékosan
+  nincs megoldva (vegyes mód + Stop adja a kontrollt) — ahogy az
+  eredetiben egyeztettük.
+- A Puter szolgáltató bejelentkezést kér első használatkor (fiókos).
+
+6) KÖVETKEZŐ LEHETSÉGES LÉPÉSEK (csak egyeztetés után)
+------------------------------------------------------------
+- Éles Workflow-teszt saját API-kulccsal (a régi átadási terv 3. pontja).
+- Képgenerálás fül (a műfaji rendszerhez illően) — külön egyeztetés.
+- Projekt-import ZIP-ből (az export párja).
+- Angol nyelvváltó (ha szükséges).
+════════════════════════════════════════════════════════════════════

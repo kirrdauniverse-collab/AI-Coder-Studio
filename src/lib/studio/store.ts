@@ -1,0 +1,1052 @@
+/* Kódstúdió — központi állapot (Zustand)
+ * A teljes alkalmazás-állapot és minden művelet: projektek, többfájlos
+ * szerkesztés, AI-chat (tartalékmóddal), Workflow Manager, Studio fülek,
+ * beállítások, munkamenet-mentés. A perzisztencia localStorage + szerver. */
+
+import { create } from 'zustand';
+import {
+  COMP_TEMPLATES,
+  GENRES,
+  GAME_PRESET_PROMPTS,
+  LANG_RULES,
+  LANGS,
+  PROVIDERS,
+  SCENE_TEMPLATES,
+  TEMPLATES,
+} from './constants';
+import {
+  loadActiveId,
+  loadDynModels,
+  loadProjects,
+  loadSettings,
+  saveActiveId,
+  saveDynModels,
+  saveProjects,
+  saveSettings,
+  saveJSON,
+  LS,
+  uid,
+} from './storage';
+import { callProvider, fallbackOrder, fetchModels } from './ai';
+import { LANG_MAP } from './preview';
+import {
+  loadSessionFromServer,
+  saveSessionToServer,
+} from './exporters';
+import type {
+  Asset,
+  ChatMsg,
+  LangKey,
+  Project,
+  ProjectFile,
+  SceneItem,
+  Settings,
+  View,
+  WfStep,
+  Workflow,
+} from './types';
+import { toast } from 'sonner';
+
+type StudioTab = 'assets' | 'components' | 'scenes' | 'workflow';
+
+export interface ChatAttachmentInput {
+  kind: 'text' | 'image' | 'binary';
+  name: string;
+  text?: string;
+  dataUrl?: string;
+}
+
+export interface LogEntry {
+  t: string;
+  a: string;
+  id: string;
+}
+
+interface StudioState {
+  ready: boolean;
+  view: View;
+  projects: Project[];
+  activeId: string;
+  settings: Settings;
+  dynModels: Record<string, [string, string][]>;
+  studioTab: StudioTab;
+  logs: LogEntry[];
+  busy: boolean; // AI-chat fut
+  wfBusy: boolean; // workflow fut
+  previewNonce: number;
+
+  init: () => Promise<void>;
+  persist: () => void;
+  setView: (v: View) => void;
+  setStudioTab: (t: StudioTab) => void;
+
+  cur: () => Project | undefined;
+  curFile: () => ProjectFile | undefined;
+
+  newProject: (name: string, lang: LangKey) => void;
+  deleteProject: (id: string) => void;
+  renameProject: (id: string, name: string) => void;
+  switchTo: (id: string) => void;
+  setLang: (lang: LangKey) => void;
+  refreshPreview: () => void;
+
+  updateFileCode: (code: string) => void;
+  setActiveFile: (id: string) => void;
+  addFile: (name: string, lang?: LangKey) => void;
+  deleteFile: (id: string) => void;
+  writeFilesToProject: (files: { path: string; code: string }[]) => void;
+  applyCode: (code: string, langHint?: string) => boolean;
+
+  send: (text: string, atts: ChatAttachmentInput[]) => Promise<void>;
+  applyMsgAt: (i: number) => void;
+  stopChat: () => void;
+  clearChat: () => void;
+  improvePrompt: (raw: string) => Promise<string>;
+  errorFix: (errorText: string) => Promise<void>;
+
+  // Workflow
+  wfEnsure: () => Workflow;
+  wfAddStep: () => void;
+  wfDelStep: (id: string) => void;
+  wfMoveStep: (id: string, dir: number) => void;
+  wfUpdStep: (id: string, field: 'prompt' | 'model', v: string) => void;
+  wfSetStepProvider: (id: string, pid: string) => void;
+  wfPresetGame: () => void;
+  wfClearSteps: () => void;
+  wfStop: () => void;
+  wfRun: () => Promise<void>;
+
+  // Studio elemek
+  addAsset: (a: Asset) => void;
+  delAsset: (id: string) => void;
+  addComponent: (type: string) => void;
+  delComponent: (id: string) => void;
+  updateComponent: (id: string, code: string) => void;
+  addScene: (type: 'story' | 'game' | 'ui') => void;
+  delScene: (id: string) => void;
+  updateScene: (id: string, data: unknown) => void;
+
+  // Beállítások
+  setProvider: (pid: string) => void;
+  setModel: (pid: string, model: string) => void;
+  setCustomModel: (pid: string, model: string) => void;
+  toggleFav: (pid: string, model: string) => void;
+  setNote: (pid: string, model: string, note: string) => void;
+  setTestResult: (pid: string, model: string, ok: boolean) => void;
+  setSetting: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
+  setKey: (pid: string, key: string) => void;
+  refreshModels: (pid: string) => Promise<void>;
+
+  modelsOf: (pid: string) => [string, string, string][];
+  getModel: (pid: string) => string;
+  infoOf: (pid: string, model: string) => { fav: boolean; note: string; test?: { ok: boolean } };
+
+  addLog: (t: string, a: string) => void;
+  clearLogs: () => void;
+
+  saveSession: () => Promise<void>;
+  loadSession: () => Promise<void>;
+}
+
+let chatCtl: AbortController | null = null;
+let wfCtl: AbortController | null = null;
+
+function newProjectObj(name: string, lang: LangKey): Project {
+  const fid = uid();
+  return {
+    id: uid(),
+    name: name || 'Új projekt',
+    created: Date.now(),
+    updated: Date.now(),
+    lang,
+    files: [{ id: fid, name: `fajl.${LANGS[lang].ext}`, lang, code: TEMPLATES[lang] ?? '' }],
+    activeFileId: fid,
+    chat: [],
+    assets: [],
+    components: [],
+    scenes: [],
+    workflow: { steps: [], running: false },
+  };
+}
+
+function migrate(p: Project): Project {
+  // Régi (egyen-kódos) projektek átemelése többfájlos formára
+  const anyP = p as Project & { code?: string };
+  if (!Array.isArray(p.files) || p.files.length === 0) {
+    const fid = uid();
+    p.files = [{ id: fid, name: `fajl.${LANGS[p.lang]?.ext || 'txt'}`, lang: p.lang || 'html', code: anyP.code || '' }];
+    p.activeFileId = fid;
+  }
+  if (!p.workflow || !Array.isArray(p.workflow.steps)) p.workflow = { steps: [], running: false };
+  if (!Array.isArray(p.chat)) p.chat = [];
+  if (!Array.isArray(p.assets)) p.assets = [];
+  if (!Array.isArray(p.components)) p.components = [];
+  if (!Array.isArray(p.scenes)) p.scenes = [];
+  if (!p.files.find((f) => f.id === p.activeFileId)) p.activeFileId = p.files[0].id;
+  return p;
+}
+
+export const useStudio = create<StudioState>((set, get) => ({
+  ready: false,
+  view: 'code',
+  projects: [],
+  activeId: '',
+  settings: loadSettings(),
+  dynModels: {},
+  studioTab: 'workflow',
+  logs: [],
+  busy: false,
+  wfBusy: false,
+  previewNonce: 0,
+
+  async init() {
+    let projects = loadProjects().map(migrate);
+    let activeId = loadActiveId() || '';
+    if (!projects.length) {
+      // üres localStorage → próbáljuk a szerver-oldali munkamenetet
+      const sess = await loadSessionFromServer();
+      if (sess && sess.projects.length) {
+        projects = sess.projects.map(migrate);
+        activeId = sess.activeId;
+        toast.success('Munkamenet visszatöltve a szerverről (' + (sess.savedAt ? new Date(sess.savedAt).toLocaleString('hu-HU') : 'mentés') + ')');
+      }
+    }
+    if (!projects.length) {
+      const demo = newProjectObj('Demó: kattintós számláló', 'html');
+      projects = [demo];
+      activeId = demo.id;
+    }
+    if (!projects.find((p) => p.id === activeId)) activeId = projects[0].id;
+    saveJSON(LS.seeded, true);
+    set({ projects, activeId, dynModels: loadDynModels(), ready: true });
+  },
+
+  persist() {
+    const { projects, activeId } = get();
+    saveProjects(projects);
+    saveActiveId(activeId);
+  },
+
+  setView(v) {
+    set({ view: v });
+  },
+
+  setStudioTab(t) {
+    set({ studioTab: t });
+  },
+
+  cur() {
+    return get().projects.find((p) => p.id === get().activeId);
+  },
+
+  curFile() {
+    const p = get().cur();
+    if (!p) return undefined;
+    return p.files.find((f) => f.id === p.activeFileId) || p.files[0];
+  },
+
+  newProject(name, lang) {
+    const p = newProjectObj(name, lang);
+    set((s) => ({ projects: [...s.projects, p], activeId: p.id, view: 'code' }));
+    get().persist();
+    toast.success('Új projekt létrehozva');
+  },
+
+  deleteProject(id) {
+    const { projects } = get();
+    if (projects.length < 2) {
+      toast.warning('Legalább egy projektnek maradnia kell');
+      return;
+    }
+    const rest = projects.filter((p) => p.id !== id);
+    const activeId = rest[0].id;
+    set({ projects: rest, activeId, view: 'code' });
+    get().persist();
+    get().refreshPreview();
+    toast.success('Projekt törölve');
+  },
+
+  renameProject(id, name) {
+    set((s) => ({
+      projects: s.projects.map((p) => (p.id === id ? { ...p, name, updated: Date.now() } : p)),
+    }));
+    get().persist();
+  },
+
+  switchTo(id) {
+    set({ activeId: id, view: 'code', logs: [] });
+    get().persist();
+    get().refreshPreview();
+  },
+
+  setLang(lang) {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id
+          ? {
+              ...pp,
+              lang,
+              updated: Date.now(),
+              files: pp.files.map((f, i) =>
+                i === 0 && LANGS[f.lang].runner !== 'html'
+                  ? f
+                  : f.id === pp.activeFileId
+                    ? { ...f, lang, name: f.name.includes('.') ? f.name : `fajl.${LANGS[lang].ext}` }
+                    : f
+              ),
+            }
+          : pp
+      ),
+    }));
+    get().persist();
+  },
+
+  refreshPreview() {
+    set((s) => ({ previewNonce: s.previewNonce + 1, logs: [] }));
+  },
+
+  updateFileCode(code) {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id
+          ? {
+              ...pp,
+              updated: Date.now(),
+              files: pp.files.map((f) => (f.id === pp.activeFileId ? { ...f, code } : f)),
+            }
+          : pp
+      ),
+    }));
+    // a gépelést nem mentjük minden leütésre — a timer végzi (lásd CodeEditor)
+  },
+
+  setActiveFile(id) {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, activeFileId: id } : pp)) }));
+    get().persist();
+  },
+
+  addFile(name, lang) {
+    const p = get().cur();
+    if (!p) return;
+    const ext = (name.split('.').pop() || 'txt').toLowerCase();
+    const l = (LANG_MAP[ext] || 'text') as LangKey;
+    const f: ProjectFile = { id: uid(), name, lang: lang || l, code: TEMPLATES[lang || l] ?? '' };
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id ? { ...pp, files: [...pp.files, f], activeFileId: f.id, updated: Date.now() } : pp
+      ),
+    }));
+    get().persist();
+    toast.success('Fájl hozzáadva: ' + name);
+  },
+
+  deleteFile(id) {
+    const p = get().cur();
+    if (!p) return;
+    if (p.files.length < 2) {
+      toast.warning('Legalább egy fájlnak maradnia kell');
+      return;
+    }
+    const files = p.files.filter((f) => f.id !== id);
+    const activeFileId = p.activeFileId === id ? files[0].id : p.activeFileId;
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, files, activeFileId, updated: Date.now() } : pp)) }));
+    get().persist();
+  },
+
+  // AI többfájlos válaszának beírása a projektbe (új fájlok létrehozása / felülírás)
+  writeFilesToProject(files) {
+    const p = get().cur();
+    if (!p || !files.length) return;
+    const next = { ...p, files: [...p.files.map((f) => ({ ...f }))], updated: Date.now() };
+    for (const { path, code } of files) {
+      const clean = path.replace(/^\.?\//, '');
+      const idx = next.files.findIndex((f) => f.name === clean);
+      const ext = (clean.split('.').pop() || 'txt').toLowerCase();
+      const lang = (LANG_MAP[ext] || 'text') as LangKey;
+      if (idx >= 0) {
+        next.files[idx] = { ...next.files[idx], code, lang };
+      } else {
+        next.files.push({ id: uid(), name: clean, lang, code });
+      }
+    }
+    // a fő fájl maradjon aktív
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? next : pp)) }));
+    get().persist();
+  },
+
+  // Kód beillesztése a szerkesztőbe (AI-válaszból vagy workflow-lépésből)
+  applyCode(code, langHint) {
+    const p = get().cur();
+    if (!p) return false;
+    const lang = langHint && LANG_MAP[langHint] ? (LANG_MAP[langHint] as LangKey) : undefined;
+    const mainId = p.files[0]?.id;
+    if (!mainId) return false;
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id
+          ? {
+              ...pp,
+              lang: lang || pp.lang,
+              updated: Date.now(),
+              activeFileId: mainId,
+              files: pp.files.map((f) =>
+                f.id === mainId
+                  ? {
+                      ...f,
+                      code: code.replace(/\n$/, ''),
+                      lang: lang && (f.id === mainId) ? lang : f.lang,
+                      name: f.name.includes('.') ? f.name : `fajl.${LANGS[lang || f.lang].ext}`,
+                    }
+                  : f
+              ),
+            }
+          : pp
+      ),
+    }));
+    get().persist();
+    get().refreshPreview();
+    return true;
+  },
+
+  stopChat() {
+    if (chatCtl) {
+      chatCtl.abort();
+      toast.info('Megszakítás…');
+    }
+  },
+
+  clearChat() {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, chat: [] } : pp)) }));
+    get().persist();
+  },
+
+  async send(text, atts) {
+    const p = get().cur();
+    if (!p || !text.trim() || get().busy) return;
+    const st = get();
+    const chatMsg: ChatMsg = {
+      role: 'user',
+      content: text,
+      atts: atts.map((a) => ({ kind: a.kind === 'image' ? 'asset' : 'file', name: a.name })),
+      ts: Date.now(),
+    };
+    set((s) => ({
+      busy: true,
+      projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, chat: [...pp.chat, chatMsg] } : pp)),
+    }));
+    st.persist();
+
+    const genreHint = st.settings.genre && GENRES[st.settings.genre] ? '\nMűfaji irány: ' + GENRES[st.settings.genre] : '';
+    const main = p.files.find((f) => f.id === p.activeFileId) || p.files[0];
+    const sys = `Te egy programozó-asszisztens vagy egy böngészőben futó fejlesztőkörnyezetben (Kódstúdió). Magyarul válaszolj. Ha kódot kell adnod, MINDIG a teljes fájlt add egyetlen kódblokkban, a nyelv megjelölésével (pl. \`\`\`html). Ha több fájl kell, minden kódblokk nyelve után álljon a fájl útvonala (pl. \`\`\`tsx app/page.tsx). Röviden magyarázd el a változtatást. A projekt nyelve: ${LANGS[p.lang].name}. ${LANG_RULES[p.lang] || ''}
+Játékoknál és szimulációknál törekedj a játszható alaphurokra (bemenet → frissítés → kirajzolás), az egyértelmű visszajelzésre és az újraindíthatóságra; sötét, felnőtt hangvételt drámai és történeti eszközökkel valósíts meg, a szolgáltató tartalmi szabályait betartva.${genreHint}
+Jelenlegi fájl (${main?.name || 'fajl'}):
+\`\`\`${p.lang}
+${main?.code || ''}
+\`\`\``;
+
+    const past = p.chat
+      .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.meta !== 'notice')
+      .slice(-21, -1)
+      .map(({ role, content }) => ({ role, content: content as string }));
+
+    // csatolmányok beépítése
+    let userContent: string | { type: string; text?: string; image_url?: { url: string } }[] = text;
+    if (atts.length) {
+      let t = text;
+      for (const a of atts) {
+        if (a.kind === 'text' && a.text) t += `\n\n--- FÁJL: ${a.name} ---\n${a.text}\n--- VÉGE ---`;
+        if (a.kind === 'binary') t += `\n\n[Csatolt fájl: ${a.name} — ez a típus nem küldhető a modellnek, csak a neve látszik]`;
+      }
+      const parts: { type: string; text?: string; image_url?: { url: string } }[] = [{ type: 'text', text: t }];
+      for (const a of atts) if (a.kind === 'image' && a.dataUrl) parts.push({ type: 'image_url', image_url: { url: a.dataUrl } });
+      userContent = parts;
+    }
+
+    const pid = st.settings.provider;
+    const order = [st.getModel(pid)];
+    if (st.settings.fallback) {
+      for (const [id] of st.modelsOf(pid)) if (st.infoOf(pid, id).fav && !order.includes(id)) order.push(id);
+    }
+
+    const history = [
+      { role: 'system' as const, content: sys },
+      ...past,
+      { role: 'user' as const, content: userContent },
+    ];
+
+    chatCtl = new AbortController();
+    let done = false;
+    try {
+      for (const model of order) {
+        try {
+          const reply = await callProvider(pid, model, history, chatCtl.signal);
+          set((s) => ({
+            projects: s.projects.map((pp) =>
+              pp.id === p.id
+                ? { ...pp, chat: [...pp.chat, { role: 'assistant' as const, content: reply, ts: Date.now(), meta: `${PROVIDERS[pid].name} · ${model}` }] }
+                : pp
+            ),
+          }));
+          done = true;
+          break;
+        } catch (e) {
+          if (e instanceof Error && e.name === 'AbortError') break;
+          const msg = `${PROVIDERS[pid]?.name || pid} · ${model} hiba: ${e instanceof Error ? e.message : e}`;
+          set((s) => ({
+            projects: s.projects.map((pp) =>
+              pp.id === p.id ? { ...pp, chat: [...pp.chat, { role: 'user' as const, content: '⚠️ ' + msg, ts: Date.now(), meta: 'notice' }] } : pp
+            ),
+          }));
+        }
+      }
+      if (chatCtl.signal.aborted) {
+        set((s) => ({
+          projects: s.projects.map((pp) =>
+            pp.id === p.id ? { ...pp, chat: [...pp.chat, { role: 'user' as const, content: '⚠️ Megszakítva.', ts: Date.now(), meta: 'notice' }] } : pp
+          ),
+        }));
+      } else if (!done) {
+        set((s) => ({
+          projects: s.projects.map((pp) =>
+            pp.id === p.id
+              ? { ...pp, chat: [...pp.chat, { role: 'user' as const, content: '⚠️ Nem sikerült választ kapni.', ts: Date.now(), meta: 'notice' }] }
+              : pp
+          ),
+        }));
+      }
+    } finally {
+      chatCtl = null;
+      set({ busy: false });
+      get().persist();
+    }
+
+    if (done && get().settings.autoApply) {
+      const pp = get().cur();
+      if (pp && pp.chat.length) get().applyMsgAt(pp.chat.length - 1);
+    }
+  },
+
+  applyMsgAt(i: number) {
+    const p = get().cur();
+    if (!p) return;
+    const m = p.chat[i];
+    if (!m || m.meta === 'notice') {
+      toast.warning('Ebben az üzenetben nincs kódblokk');
+      return;
+    }
+    const re = /```([\w+\-.\/ ]*)\n([\s\S]*?)```/g;
+    let mt: RegExpExecArray | null;
+    let last: { lang: string; code: string } | null = null;
+    while ((mt = re.exec(m.content))) last = { lang: mt[1].toLowerCase(), code: mt[2] };
+    if (!last) {
+      toast.warning('Ebben a válaszban nincs kódblokk');
+      return;
+    }
+    // többfájlos válasz (pl. „tsx app/page.tsx”): minden fájlt a projektbe írunk
+    const fre = /```([^\n`]*)\n([\s\S]*?)```/g;
+    let fm: RegExpExecArray | null;
+    const multi: { path: string; code: string }[] = [];
+    while ((fm = fre.exec(m.content))) {
+      const path = fm[1].trim().split(/\s+/).find((t) => /^[\w.\-\/\[\]]+\.\w+$/.test(t));
+      if (path) multi.push({ path, code: fm[2] });
+    }
+    if (multi.length > 1) {
+      get().writeFilesToProject(multi);
+      get().refreshPreview();
+      toast.success(multi.length + ' fájl beírva a projektbe');
+      return;
+    }
+    if (get().applyCode(last.code, last.lang)) toast.success('Kód beillesztve a szerkesztőbe');
+  },
+
+  async improvePrompt(raw) {
+    const p = get().cur();
+    if (!p) return raw;
+    const st = get();
+    const g = st.settings.genre;
+    const meta = `Te egy prompt-optimalizáló vagy. A felhasználó laza, esetleg érthetetlen kérését írd át egyértelmű, részletes, végrehajtható fejlesztési utasítássá MAGYARUL. A kész promptban szerepeljen: a cél; a nyelv és a keretrendszer (jelenleg: ${LANGS[p.lang].name}); a fő funkciók listája; a fontos megszorítások; és a kimenet formátuma (egyetlen kódblokk, vagy fájlok útvonallal).${g && GENRES[g] ? '\nMűfaji irány, amit építs be a promptba (mechanikák, HUD, hangnem): ' + GENRES[g] : ''} Ha hiányzik valami, adj ésszerű alapértelmezést, és jelöld 'Feltételezés:' sorral. Csak a kész promptot add, semmi mást.`;
+    const pid = st.settings.provider;
+    const model = st.getModel(pid);
+    const out = await callProvider(pid, model, [
+      { role: 'system', content: meta },
+      { role: 'user', content: raw },
+    ]);
+    return out.trim();
+  },
+
+  // ÚJ: iteratív hibajavítás — a futtatási hibát beillesztve az AI javít
+  async errorFix(errorText) {
+    const p = get().cur();
+    if (!p || get().busy) return;
+    const main = p.files.find((f) => f.id === p.activeFileId) || p.files[0];
+    const text = `Az előnézetben ez a hiba jelentkezett:\n\n${errorText}\n\nJavítsd meg! Add meg a TELJES, javított fájlt egyetlen kódblokkban, és röviden magyarázd el, mi volt a hiba.`;
+    await get().send(text, []);
+  },
+
+  // ---------- Workflow ----------
+
+  wfEnsure() {
+    const p = get().cur();
+    if (!p) return { steps: [], running: false };
+    return p.workflow && Array.isArray(p.workflow.steps) ? p.workflow : { steps: [], running: false };
+  },
+
+  wfAddStep() {
+    const p = get().cur();
+    if (!p) return;
+    const st = get();
+    const step: WfStep = {
+      id: uid(),
+      prompt: '',
+      pid: st.settings.provider,
+      model: st.getModel(st.settings.provider),
+      status: 'pending',
+      result: '',
+      error: '',
+      meta: '',
+    };
+    const wf = st.wfEnsure();
+    set((s) => ({
+      projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { ...wf, steps: [...wf.steps, step] } } : pp)),
+    }));
+    get().persist();
+  },
+
+  wfDelStep(id) {
+    const p = get().cur();
+    if (!p) return;
+    const wf = get().wfEnsure();
+    if (wf.running) {
+      toast.warning('Futás közben a lépés nem törölhető');
+      return;
+    }
+    set((s) => ({
+      projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { ...wf, steps: wf.steps.filter((x) => x.id !== id) } } : pp)),
+    }));
+    get().persist();
+  },
+
+  wfMoveStep(id, dir) {
+    const p = get().cur();
+    if (!p) return;
+    const wf = get().wfEnsure();
+    const i = wf.steps.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= wf.steps.length) return;
+    const steps = [...wf.steps];
+    const t = steps[i];
+    steps[i] = steps[j];
+    steps[j] = t;
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { ...wf, steps } } : pp)) }));
+    get().persist();
+  },
+
+  wfUpdStep(id, field, v) {
+    const p = get().cur();
+    if (!p) return;
+    const wf = get().wfEnsure();
+    const steps = wf.steps.map((x) => {
+      if (x.id !== id) return x;
+      const nx = { ...x, [field]: v };
+      if (field === 'prompt' || field === 'model') {
+        if (nx.status === 'done' || nx.status === 'error' || nx.status === 'stopped') {
+          nx.status = 'pending';
+          nx.result = '';
+          nx.error = '';
+          nx.meta = '';
+        }
+      }
+      return nx;
+    });
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { ...wf, steps } } : pp)) }));
+    get().persist();
+  },
+
+  wfSetStepProvider(id, pid) {
+    const p = get().cur();
+    if (!p) return;
+    const st = get();
+    const wf = st.wfEnsure();
+    const steps = wf.steps.map((x) => {
+      if (x.id !== id) return x;
+      const reset = x.status === 'done' || x.status === 'error' || x.status === 'stopped';
+      return {
+        ...x,
+        pid,
+        model: st.getModel(pid),
+        status: reset ? ('pending' as const) : x.status,
+        result: reset ? '' : x.result,
+        error: reset ? '' : x.error,
+        meta: reset ? '' : x.meta,
+      };
+    });
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { ...wf, steps } } : pp)) }));
+    get().persist();
+  },
+
+  wfPresetGame() {
+    const p = get().cur();
+    if (!p) return;
+    const wf = get().wfEnsure();
+    if (wf.running) {
+      toast.warning('Futás közben a sablon nem tölthető be');
+      return;
+    }
+    const st = get();
+    const steps: WfStep[] = GAME_PRESET_PROMPTS.map((prompt) => ({
+      id: uid(),
+      prompt,
+      pid: st.settings.provider,
+      model: st.getModel(st.settings.provider),
+      status: 'pending',
+      result: '',
+      error: '',
+      meta: '',
+    }));
+    set((s) => ({
+      projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { steps, running: false } } : pp)),
+      studioTab: 'workflow',
+    }));
+    get().persist();
+    toast.success('Játék lépéssor betöltve (4 lépés)');
+  },
+
+  wfClearSteps() {
+    const p = get().cur();
+    if (!p) return;
+    const wf = get().wfEnsure();
+    if (wf.running) {
+      toast.warning('Futás közben nem törölhető');
+      return;
+    }
+    if (!wf.steps.length) return;
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { steps: [], running: false } } : pp)) }));
+    get().persist();
+    toast.success('Lépéssor törölve');
+  },
+
+  wfStop() {
+    if (wfCtl) {
+      wfCtl.abort();
+      toast.info('Megszakítás…');
+    }
+  },
+
+  async wfRun() {
+    const p = get().cur();
+    if (!p || get().wfBusy) return;
+    const st = get();
+    const wf = st.wfEnsure();
+    if (!wf.steps.length) {
+      toast.warning('Adj hozzá legalább egy lépést');
+      return;
+    }
+    if (!wf.steps.some((s) => s.prompt.trim())) {
+      toast.warning('Minden futtatandó lépéshez írj feladatot');
+      return;
+    }
+    const genreHint = st.settings.genre && GENRES[st.settings.genre] ? '\nMűfaji irány: ' + GENRES[st.settings.genre] : '';
+    const sys = `Te a Kódstúdió Workflow asszisztense vagy: egy nagyobb feladatot több lépésben valósítasz meg, a korábbi lépések eredményére építve. Magyarul válaszolj. Ha a lépés kódot igényel, a teljes, futtatható fájlt add egyetlen kódblokkban, a nyelv jelölésével (pl. \`\`\`html). Ne ismételd szó szerint a korábbi lépések szövegét; röviden indokold, mit változtattál. Játékoknál és szimulációknál törekedj a játszható alaphurokra (bemenet → frissítés → kirajzolás), az egyértelmű visszajelzésre és az újraindíthatóságra; sötét, felnőtt hangvételt drámai és történeti eszközökkel valósíts meg, a szolgáltató tartalmi szabályait betartva.${genreHint} A projekt nyelve: ${LANGS[p.lang].name}. ${LANG_RULES[p.lang] || ''}`;
+
+    set((s) => ({
+      wfBusy: true,
+      projects: s.projects.map((pp) =>
+        pp.id === p.id
+          ? {
+              ...pp,
+              workflow: {
+                running: true,
+                steps: pp.workflow.steps.map((x) => (x.status === 'run' ? { ...x, status: 'pending' as const } : x)),
+              },
+            }
+          : pp
+      ),
+    }));
+    get().persist();
+
+    wfCtl = new AbortController();
+    let context = '';
+    const stepsNow = get().wfEnsure().steps;
+    try {
+      for (let i = 0; i < stepsNow.length; i++) {
+        const cur = get().wfEnsure().steps[i];
+        if (cur.status === 'done' && cur.result) {
+          context += `\n\n--- ${i + 1}. lépés eredménye ---\n` + cur.result;
+          continue; // kész lépés: csak kontextus
+        }
+        if (!cur.prompt.trim()) continue;
+        const upd = (patch: Partial<WfStep>) => {
+          set((s) => ({
+            projects: s.projects.map((pp) =>
+              pp.id === p.id
+                ? { ...pp, workflow: { ...pp.workflow, steps: pp.workflow.steps.map((x) => (x.id === cur.id ? { ...x, ...patch } : x)) } }
+                : pp
+            ),
+          }));
+        };
+        upd({ status: 'run', error: '', meta: '' });
+        get().persist();
+        const t0 = performance.now();
+        const user =
+          (context ? `A korábbi lépések eredménye (kontextus — építs rá, ne ismételd szó szerint):\n${context}\n\n` : '') +
+          `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${p.files[0]?.code || ''}\n\`\`\`\n\nFeladat ebben a lépésben:\n${cur.prompt}`;
+        try {
+          const out = await callProvider(cur.pid, cur.model || get().getModel(cur.pid), [
+            { role: 'system', content: sys },
+            { role: 'user', content: user },
+          ], wfCtl.signal);
+          const meta = `${PROVIDERS[cur.pid]?.name || cur.pid} · ${cur.model} · ${Math.round(performance.now() - t0)} ms`;
+          upd({ status: 'done', result: out.trim(), meta });
+          context += `\n\n--- ${i + 1}. lépés eredménye ---\n` + out.trim();
+        } catch (e) {
+          if (e instanceof Error && e.name === 'AbortError') {
+            upd({ status: 'stopped', meta: 'Megszakítva (a részeredmény megmarad)' });
+          } else {
+            upd({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+          }
+          break; // vegyes mód: hiba vagy megszakítás esetén megáll, a kész lépések megmaradnak
+        }
+        get().persist();
+      }
+    } finally {
+      wfCtl = null;
+      set((s) => ({
+        wfBusy: false,
+        projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { ...pp.workflow, running: false } } : pp)),
+      }));
+      get().persist();
+    }
+    const wfNow = get().wfEnsure();
+    const doneN = wfNow.steps.filter((s) => s.status === 'done').length;
+    if (doneN) toast.success(`Workflow leállt: ${doneN}/${wfNow.steps.length} lépés kész`);
+    else toast.warning('A workflow nem adott kész lépést');
+  },
+
+  // ---------- Studio elemek ----------
+
+  addAsset(a) {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, assets: [...pp.assets, a], updated: Date.now() } : pp)) }));
+    get().persist();
+  },
+
+  delAsset(id) {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, assets: pp.assets.filter((x) => x.id !== id) } : pp)) }));
+    get().persist();
+    toast.success('Asszet törölve');
+  },
+
+  addComponent(type) {
+    const p = get().cur();
+    if (!p) return;
+    const t = COMP_TEMPLATES[type];
+    if (!t) return;
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id
+          ? { ...pp, components: [...pp.components, { id: uid(), name: t.name, code: t.code }], updated: Date.now() }
+          : pp
+      ),
+      studioTab: 'components',
+    }));
+    get().persist();
+    toast.success('Komponens hozzáadva: ' + t.name);
+  },
+
+  delComponent(id) {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, components: pp.components.filter((c) => c.id !== id) } : pp)) }));
+    get().persist();
+    toast.success('Komponens törölve');
+  },
+
+  updateComponent(id, code) {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id
+          ? { ...pp, components: pp.components.map((c) => (c.id === id ? { ...c, code } : c)), updated: Date.now() }
+          : pp
+      ),
+    }));
+    get().persist();
+  },
+
+  addScene(type) {
+    const p = get().cur();
+    if (!p) return;
+    const t = SCENE_TEMPLATES[type];
+    const scene: SceneItem = { id: uid(), name: t.name, template: type, data: JSON.parse(JSON.stringify(t.data)) };
+    set((s) => ({
+      projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, scenes: [...pp.scenes, scene], updated: Date.now() } : pp)),
+      studioTab: 'scenes',
+    }));
+    get().persist();
+    toast.success('Jelenet hozzáadva: ' + t.name);
+  },
+
+  delScene(id) {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, scenes: pp.scenes.filter((x) => x.id !== id) } : pp)) }));
+    get().persist();
+    toast.success('Jelenet törölve');
+  },
+
+  updateScene(id, data) {
+    const p = get().cur();
+    if (!p) return;
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id ? { ...pp, scenes: pp.scenes.map((x) => (x.id === id ? { ...x, data } : x)), updated: Date.now() } : pp
+      ),
+    }));
+    get().persist();
+  },
+
+  // ---------- Beállítások ----------
+
+  setProvider(pid) {
+    const s = { ...get().settings, provider: pid };
+    set({ settings: s });
+    saveSettings(s);
+  },
+
+  setModel(pid, model) {
+    const s = { ...get().settings, selected: { ...get().settings.selected, [pid]: model } };
+    set({ settings: s });
+    saveSettings(s);
+  },
+
+  setCustomModel(pid, model) {
+    const s = { ...get().settings, custom: { ...get().settings.custom, [pid]: model } };
+    set({ settings: s });
+    saveSettings(s);
+  },
+
+  toggleFav(pid, model) {
+    const k = `${pid}::${model}`;
+    const info = { ...get().settings.info };
+    info[k] = { ...info[k], fav: !info[k]?.fav };
+    const s = { ...get().settings, info };
+    set({ settings: s });
+    saveSettings(s);
+    toast.success('Kedvenc állapot megváltoztatva');
+  },
+
+  setNote(pid, model, note) {
+    const k = `${pid}::${model}`;
+    const info = { ...get().settings.info };
+    info[k] = { ...info[k], note };
+    const s = { ...get().settings, info };
+    set({ settings: s });
+    saveSettings(s);
+  },
+
+  setTestResult(pid, model, ok) {
+    const k = `${pid}::${model}`;
+    const info = { ...get().settings.info };
+    info[k] = { ...info[k], test: { ok } };
+    const s = { ...get().settings, info };
+    set({ settings: s });
+    saveSettings(s);
+  },
+
+  setSetting(k, v) {
+    const s = { ...get().settings, [k]: v };
+    set({ settings: s });
+    saveSettings(s);
+  },
+
+  setKey(pid, key) {
+    // a kulcsok külön, kulcs-tárba kerülnek (soha a kódba vagy a projektbe)
+    import('./storage').then(({ loadKeys, saveKeys }) => {
+      const keys = loadKeys();
+      if (key) keys[pid] = key;
+      else delete keys[pid];
+      saveKeys(keys);
+    });
+  },
+
+  async refreshModels(pid) {
+    try {
+      const list = await fetchModels(pid);
+      set((s) => ({ dynModels: { ...s.dynModels, [pid]: list } }));
+      saveDynModels(get().dynModels);
+      toast.success(`${PROVIDERS[pid]?.name || pid}: ${list.length} modell lekérve`);
+    } catch (e) {
+      toast.error('Modelllista-hiba: ' + (e instanceof Error ? e.message : e));
+    }
+  },
+
+  modelsOf(pid) {
+    const st = get();
+    const dyn = (st.dynModels[pid] || []) as [string, string][];
+    const base = PROVIDERS[pid]?.models || [];
+    const all = [...base] as [string, string, string][];
+    for (const [id, name] of dyn) if (!all.some((m) => m[0] === id)) all.push([id, name, 'text']);
+    const custom = st.settings.custom[pid];
+    if (custom && !all.some((m) => m[0] === custom)) all.unshift([custom, custom, 'text']);
+    return all;
+  },
+
+  getModel(pid) {
+    const st = get();
+    const sel = st.settings.selected[pid];
+    const custom = st.settings.custom[pid];
+    if (sel) return sel;
+    if (custom) return custom;
+    const models = st.modelsOf(pid);
+    return models.length ? models[0][0] : '';
+  },
+
+  infoOf(pid, model) {
+    const info = get().settings.info[`${pid}::${model}`] || {};
+    return { fav: !!info.fav, note: info.note || '', test: info.test };
+  },
+
+  // ---------- Napló ----------
+
+  addLog(t, a) {
+    set((s) => ({ logs: [...s.logs.slice(-200), { t, a, id: uid() }] }));
+  },
+
+  clearLogs() {
+    set({ logs: [] });
+  },
+
+  // ---------- Munkamenet (szerver) ----------
+
+  async saveSession() {
+    const { projects, activeId, settings } = get();
+    const r = await saveSessionToServer({ projects, activeId, settings });
+    if (r.ok) toast.success('Munkamenet elmentve a szerverre');
+    else toast.error('Mentés nem sikerült: ' + (r.error || 'ismeretlen hiba'));
+  },
+
+  async loadSession() {
+    const sess = await loadSessionFromServer();
+    if (!sess) {
+      toast.warning('Nincs szerver-oldali mentés');
+      return;
+    }
+    set({ projects: sess.projects.map(migrate), activeId: sess.activeId });
+    get().persist();
+    get().refreshPreview();
+    toast.success('Munkamenet visszatöltve');
+  },
+}));
