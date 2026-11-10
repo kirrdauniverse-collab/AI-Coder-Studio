@@ -10,7 +10,8 @@ import { toast } from 'sonner';
 import { useStudio } from '@/lib/studio/store';
 import type { ChatAttachmentInput } from '@/lib/studio/store';
 import { GENRES, GENRE_LABELS, PROVIDERS } from '@/lib/studio/constants';
-import { testModel } from '@/lib/studio/ai';
+import { testModel, puterSignIn, puterSignOut, puterUser } from '@/lib/studio/ai';
+import { loadKeys } from '@/lib/studio/storage';
 import { extractCode } from '@/lib/studio/preview';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -18,6 +19,9 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import {
   CircleHelp,
+  KeyRound,
+  LogIn,
+  LogOut,
   Package,
   Paperclip,
   RefreshCw,
@@ -34,6 +38,8 @@ import {
 
 const HELP = [
   { k: 'Szolgáltató + Modell', v: 'Itt választod ki, melyik AI írja a kódot. A ⟳ gomb lekéri a szolgáltató élő modelllistáját.' },
+  { k: 'Pollinations', v: 'Alap lista kulcs nélkül is látszik, de a hívásokat a Cloudflare-Turnstile gyakran 403-cal blokkolja. Az ingyenes API-kulccsal (auth.pollinations.ai → Beállítások) megbízható a működés és több modell jön be a ⟳ frissítéssel.' },
+  { k: 'Puter (fiók)', v: 'API-kulcs nélküli AI közvetlen bejelentkezéssel: GPT, Claude, Gemini, DeepSeek és más modellek. A „Bejelentkezés Puterrel” gomb (itt vagy a Beállításokban) Puter felugró ablakban kér be — a felhasználás a Puter fiókodhoz kötődik.' },
   { k: '☆ Kedvenc', v: 'A megjelölt modellek ⭐ jellel előre sorolódnak, és a „Tartalék (kedvencek)” módban ezek lesznek a tartalékok sorban.' },
   { k: 'Teszt / Kódteszt', v: 'Rövid próbahívás a kiválasztott modellel; az eredmény (✅ sikeres / ❌ sikertelen) a modell-listában látszik.' },
   { k: 'Egyéni modell-azonosító', v: 'Olyan modell azonosító, ami nem szerepel a listában. A mellette lévő Megjegyzés mező jegyzetet fűz a modellhez (📝).' },
@@ -75,11 +81,19 @@ export default function AiPanel() {
   const [atts, setAtts] = useState<ChatAttachmentInput[]>([]);
   const [testing, setTesting] = useState(false);
   const [assetPick, setAssetPick] = useState(false);
+  const [puterName, setPuterName] = useState('');
+  const [puterBusy, setPuterBusy] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const fileInRef = useRef<HTMLInputElement>(null);
 
   const pid = settings.provider;
   const model = getModel(pid);
+
+  // Puter fiók-állapot — szolgáltatóváltásnál újraellenőriz
+  useEffect(() => {
+    if (pid === 'puter') puterUser().then(setPuterName);
+    else setPuterName('');
+  }, [pid]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -151,6 +165,25 @@ export default function AiPanel() {
       toast.error(`${label}: ${e instanceof Error ? e.message : e}`);
     } finally {
       setTesting(false);
+    }
+  };
+
+  const doPuter = async (inOut: 'in' | 'out') => {
+    setPuterBusy(true);
+    try {
+      if (inOut === 'in') {
+        const user = await puterSignIn();
+        setPuterName(user);
+        toast.success('Puter: bejelentkezve mint ' + user);
+      } else {
+        await puterSignOut();
+        setPuterName('');
+        toast.info('Puter: kijelentkezve');
+      }
+    } catch (e) {
+      toast.error('Puter ' + (inOut === 'in' ? 'bejelentkezési' : 'kijelentkezési') + ' hiba: ' + (e instanceof Error ? e.message : e));
+    } finally {
+      setPuterBusy(false);
     }
   };
 
@@ -231,6 +264,35 @@ export default function AiPanel() {
           {infoOf(pid, model).fav ? <Star className="size-4 fill-amber-400 text-amber-400" /> : <Star className="size-4" />}
         </Button>
       </div>
+
+      {/* Szolgáltató-függő státuszsor: Puter bejelentkezés / Pollinations kulcs-tipp */}
+      {pid === 'puter' && (
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-zinc-800 text-[11px] flex-wrap">
+          {puterName ? (
+            <span className="text-emerald-400">● Puter fiók: {puterName}</span>
+          ) : (
+            <span className="text-zinc-400">A Puter használatához jelentkezz be a fiókoddal — API-kulcs nem kell:</span>
+          )}
+          <div className="flex-1" />
+          {puterName ? (
+            <Button variant="outline" size="sm" className="h-6 text-[10.5px] px-2 border-zinc-700 text-zinc-300" disabled={puterBusy} onClick={() => doPuter('out')} title="Kijelentkezés a Puter fiókból">
+              <LogOut className="size-3 mr-1" /> Kijelentkezés
+            </Button>
+          ) : (
+            <Button size="sm" className="h-6 text-[10.5px] px-2 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold" disabled={puterBusy} onClick={() => doPuter('in')} title="Puter felugró ablakban jelentkezz be">
+              <LogIn className="size-3 mr-1" /> Bejelentkezés Puterrel
+            </Button>
+          )}
+        </div>
+      )}
+      {pid === 'pollinations' && !loadKeys()['pollinations'] && (
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-zinc-800 text-[10.5px] text-zinc-400 flex-wrap">
+          <KeyRound className="size-3 text-amber-400" />
+          <span>
+            Kulcs nélkül a Pollinations hívásokat a Cloudflare-Turnstile gyakran 403-cal blokkolja. Ingyenes kulcs: auth.pollinations.ai → Beállítások — utána a ⟳ több modellt hoz le.
+          </span>
+        </div>
+      )}
 
       {/* Vezérlősáv 2: egyéni modell + megjegyzés */}
       <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-zinc-800">

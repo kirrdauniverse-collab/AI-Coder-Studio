@@ -9,6 +9,8 @@ export interface ProviderDef {
   name: string;
   base?: string;
   key: boolean;
+  optKey?: boolean; // opcionális API-kulcs: nélküle is működik, kulccsal több modell/magasabb limitek
+  keyHelp?: string; // hol szerezhető kulcs, mit ad
   models: [string, string, string][]; // [azonosító, név, feladat: text|code|vision]
   dyn?: boolean; // a modelllista dinamikusan lekérdezhető
 }
@@ -16,70 +18,135 @@ export interface ProviderDef {
 export const PROVIDERS: Record<string, ProviderDef> = {
   openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: true, dyn: true, models: [
     ['openrouter/free', 'Ingyenes automatikus router', 'text'],
-    ['cohere/north-mini-code:free', 'North Mini Code (ingyenes)', 'code'],
+    ['deepseek/deepseek-chat-v3.1:free', 'DeepSeek V3.1 (ingyenes)', 'text'],
+    ['deepseek/deepseek-r1:free', 'DeepSeek R1 (ingyenes)', 'text'],
+    ['meta-llama/llama-3.3-70b-instruct:free', 'Llama 3.3 70B (ingyenes)', 'text'],
+    ['qwen/qwen3-235b-a22b:free', 'Qwen3 235B (ingyenes)', 'text'],
+    ['qwen/qwen-2.5-coder-32b-instruct:free', 'Qwen 2.5 Coder 32B (ingyenes)', 'code'],
+    ['mistralai/mistral-small-3.2-24b-instruct:free', 'Mistral Small 3.2 (ingyenes)', 'text'],
+    ['google/gemma-3-27b-it:free', 'Gemma 3 27B (ingyenes)', 'text'],
     ['openai/gpt-4o-mini', 'GPT-4o Mini', 'text'],
+    ['anthropic/claude-3.5-sonnet', 'Claude 3.5 Sonnet', 'text'],
+    ['google/gemini-2.0-flash-001', 'Gemini 2.0 Flash', 'text'],
   ] },
   mistral: { name: 'Mistral', base: 'https://api.mistral.ai/v1', key: true, dyn: true, models: [
     ['codestral-latest', 'Codestral', 'code'],
+    ['devstral-medium-latest', 'Devstral (kódügynök)', 'code'],
     ['mistral-large-latest', 'Mistral Large 2', 'text'],
+    ['mistral-medium-latest', 'Mistral Medium', 'text'],
     ['mistral-small-latest', 'Mistral Small', 'text'],
+    ['magistral-small-latest', 'Magistral Small (gondolkodó)', 'text'],
     ['pixtral-large-latest', 'Pixtral Large', 'vision'],
+    ['ministral-8b-latest', 'Ministral 8B', 'text'],
   ] },
   openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', key: true, dyn: true, models: [
+    ['gpt-5', 'GPT-5', 'text'],
+    ['gpt-5-mini', 'GPT-5 Mini', 'text'],
     ['gpt-4o', 'GPT-4o', 'text'],
     ['gpt-4o-mini', 'GPT-4o Mini', 'text'],
+    ['gpt-4.1', 'GPT-4.1', 'text'],
+    ['gpt-4.1-mini', 'GPT-4.1 Mini', 'text'],
+    ['gpt-4.1-nano', 'GPT-4.1 Nano', 'text'],
+    ['o3', 'o3 (gondolkodó)', 'text'],
     ['o3-mini', 'o3 Mini (gondolkodó)', 'code'],
+    ['o4-mini', 'o4 Mini (gondolkodó)', 'code'],
   ] },
   google: { name: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta', key: true, dyn: true, models: [
+    ['gemini-2.5-pro', 'Gemini 2.5 Pro', 'text'],
+    ['gemini-2.5-flash', 'Gemini 2.5 Flash', 'text'],
+    ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash-Lite', 'text'],
     ['gemini-2.0-flash', 'Gemini 2.0 Flash', 'text'],
     ['gemini-2.0-flash-lite', 'Gemini 2.0 Flash-Lite', 'text'],
     ['gemini-1.5-pro-latest', 'Gemini 1.5 Pro', 'text'],
     ['gemini-1.5-flash-latest', 'Gemini 1.5 Flash', 'text'],
   ] },
   deepseek: { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', key: true, models: [
-    ['deepseek-chat', 'DeepSeek Chat V3', 'text'],
-    ['deepseek-reasoner', 'DeepSeek R1', 'text'],
+    ['deepseek-chat', 'DeepSeek Chat (V3.1)', 'text'],
+    ['deepseek-reasoner', 'DeepSeek R1 (gondolkodó)', 'text'],
   ] },
-  grok: { name: 'xAI Grok', base: 'https://api.x.ai/v1', key: true, models: [
+  grok: { name: 'xAI Grok', base: 'https://api.x.ai/v1', key: true, dyn: true, models: [
+    ['grok-4', 'Grok 4', 'text'],
+    ['grok-3', 'Grok 3', 'text'],
+    ['grok-3-mini', 'Grok 3 Mini', 'text'],
     ['grok-2-1212', 'Grok 2', 'text'],
-    ['grok-beta', 'Grok Beta', 'text'],
   ] },
-  qwen: { name: 'Qwen (DashScope)', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', key: true, models: [
+  qwen: { name: 'Qwen (DashScope)', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', key: true, dyn: true, models: [
     ['qwen-max', 'Qwen Max', 'text'],
+    ['qwen-plus', 'Qwen Plus', 'text'],
     ['qwen-flash', 'Qwen Flash', 'text'],
+    ['qwen-turbo', 'Qwen Turbo', 'text'],
+    ['qwen3-coder-plus', 'Qwen3 Coder', 'code'],
+    ['qwen2.5-coder-32b-instruct', 'Qwen 2.5 Coder 32B', 'code'],
   ] },
-  glm: { name: 'GLM (Zhipu)', base: 'https://open.bigmodel.cn/api/paas/v4', key: true, models: [
+  glm: { name: 'GLM (Zhipu)', base: 'https://open.bigmodel.cn/api/paas/v4', key: true, dyn: true, models: [
+    ['glm-4.6', 'GLM-4.6', 'text'],
+    ['glm-4.5', 'GLM-4.5', 'text'],
     ['glm-4-plus', 'GLM-4 Plus', 'text'],
+    ['glm-4-air', 'GLM-4 Air', 'text'],
     ['glm-4-flash', 'GLM-4 Flash', 'text'],
+    ['glm-4v-plus', 'GLM-4V Plus (látó)', 'vision'],
   ] },
   kimi: { name: 'Kimi (Moonshot)', base: 'https://api.moonshot.cn/v1', key: true, models: [
+    ['kimi-k2-0905-preview', 'Kimi K2', 'text'],
     ['moonshot-v1-8k', 'Moonshot 8k', 'text'],
     ['moonshot-v1-32k', 'Moonshot 32k', 'text'],
+    ['moonshot-v1-128k', 'Moonshot 128k', 'text'],
   ] },
   huggingface: { name: 'HuggingFace', base: 'https://router.huggingface.co/v1', key: true, dyn: true, models: [
     ['meta-llama/Llama-3.3-70B-Instruct', 'Llama 3.3 70B', 'text'],
+    ['Qwen/Qwen2.5-Coder-32B-Instruct', 'Qwen 2.5 Coder 32B', 'code'],
+    ['deepseek-ai/DeepSeek-V3-0324', 'DeepSeek V3', 'text'],
   ] },
   together: { name: 'Together AI', base: 'https://api.together.xyz/v1', key: true, dyn: true, models: [
     ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'Llama 3.3 70B Turbo', 'text'],
     ['Qwen/Qwen2.5-Coder-32B-Instruct', 'Qwen Coder 32B', 'code'],
+    ['deepseek-ai/DeepSeek-V3', 'DeepSeek V3', 'text'],
     ['mistralai/Mixtral-8x7B-Instruct-v0.1', 'Mixtral 8x7B', 'text'],
   ] },
   groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', key: true, dyn: true, models: [
     ['llama-3.3-70b-versatile', 'Llama 3.3 70B (Groq)', 'text'],
     ['llama-3.1-8b-instant', 'Llama 3.1 8B Instant', 'text'],
-    ['mixtral-8x7b-32768', 'Mixtral 8x7B', 'text'],
+    ['openai/gpt-oss-120b', 'GPT-OSS 120B (Groq)', 'text'],
+    ['openai/gpt-oss-20b', 'GPT-OSS 20B (Groq)', 'text'],
+    ['qwen/qwen3-32b', 'Qwen3 32B (Groq)', 'text'],
+    ['deepseek-r1-distill-llama-70b', 'DeepSeek R1 Distill 70B (Groq)', 'text'],
+    ['meta-llama/llama-4-scout-17b-16e-instruct', 'Llama 4 Scout (Groq)', 'text'],
   ] },
-  puter: { name: 'Puter (fiókkal, kulcs nélkül)', key: false, models: [
+  puter: { name: 'Puter (fiókkal, kulcs nélkül)', key: false, dyn: true, models: [
+    ['gpt-5-nano', 'GPT-5 Nano (Puter)', 'text'],
+    ['gpt-5-mini', 'GPT-5 Mini (Puter)', 'text'],
     ['gpt-4o', 'GPT-4o (Puter)', 'text'],
+    ['gpt-4o-mini', 'GPT-4o Mini (Puter)', 'text'],
+    ['gpt-4.1-nano', 'GPT-4.1 Nano (Puter)', 'text'],
+    ['o4-mini', 'o4 Mini (Puter)', 'text'],
+    ['claude-sonnet-4', 'Claude Sonnet 4 (Puter)', 'text'],
+    ['claude-3-7-sonnet', 'Claude 3.7 Sonnet (Puter)', 'text'],
     ['claude-3-5-sonnet', 'Claude 3.5 Sonnet (Puter)', 'text'],
+    ['google/gemini-2.0-flash', 'Gemini 2.0 Flash (Puter)', 'text'],
+    ['deepseek-chat', 'DeepSeek Chat (Puter)', 'text'],
+    ['deepseek-reasoner', 'DeepSeek R1 (Puter)', 'text'],
     ['mistral-large-latest', 'Mistral Large (Puter)', 'text'],
     ['meta-llama/Llama-3.3-70B-Instruct', 'Llama 3.3 70B (Puter)', 'text'],
   ] },
-  pollinations: { name: 'Pollinations (ingyenes, kulcs nélkül)', base: 'https://text.pollinations.ai/openai', key: false, dyn: true, models: [
-    ['openai', 'GPT-4o (Pollinations)', 'text'],
-    ['mistral', 'Mistral (Pollinations)', 'text'],
-    ['llama', 'Llama 3 (Pollinations)', 'text'],
-  ] },
+  pollinations: {
+    name: 'Pollinations (ingyenes; kulccsal több modell)',
+    base: 'https://text.pollinations.ai/openai',
+    key: false,
+    optKey: true,
+    keyHelp: 'Ingyenes token: auth.pollinations.ai — kulcs nélkül a Cloudflare-Turnstile gyakran 403-cal blokkolja a hívásokat; kulccsal megbízható, és több modell érhető el.',
+    dyn: true,
+    models: [
+      ['openai-fast', 'GPT-OSS 20B (gyors, ingyenes)', 'text'],
+      ['openai', 'GPT-4o-mini (Pollinations)', 'text'],
+      ['openai-large', 'GPT-4o (Pollinations)', 'text'],
+      ['openai-reasoning', 'o3-mini gondolkodó (Pollinations)', 'text'],
+      ['qwen-coder', 'Qwen 2.5 Coder 32B (Pollinations)', 'code'],
+      ['llama', 'Llama 3.3 70B (Pollinations)', 'text'],
+      ['mistral', 'Mistral Small (Pollinations)', 'text'],
+      ['deepseek-reasoning', 'DeepSeek R1 (Pollinations)', 'text'],
+      ['phi', 'Phi-4 (Pollinations)', 'text'],
+    ],
+  },
   local: { name: 'Helyi modell (Ollama / LM Studio / GPT4All)', key: false, dyn: true, models: [] },
 };
 

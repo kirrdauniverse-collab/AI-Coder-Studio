@@ -44,6 +44,18 @@ export function netHelp(url: string, e: unknown): string {
   return `Nem sikerült elérni: ${host} (${msg}). Ha a böngésző konzolban CORS-hiba látszik, az a szolgáltató oldalvédelme — próbálj kulcsos szolgáltatót (pl. OpenRouter, Mistral, Groq) vagy helyi modellt.`;
 }
 
+// Pollinations-specifikus magyarázat: kulcs nélkül a Cloudflare Turnstile
+// gyakran 403-cal blokkolja a hívást — az ingyenes kulccsal ez megbízhatóan megy.
+function pollinationsHelp(status: number, txt: string): string {
+  if (status === 403 && /turnstile/i.test(txt)) {
+    return 'A Pollinations kulcs nélkül most Cloudflare-Turnstile ellenőrzést kíván (HTTP 403). Adj meg egy ingyenes API-kulcsot a Beállításokban (auth.pollinations.ai) — a kulccsal a hívások és a modelllista megbízhatóan működnek, vagy válts másik szolgáltatóra.';
+  }
+  if (status === 402 || status === 429) {
+    return 'A Pollinations kvótája elfogyott ennél a modellnél (HTTP ' + status + '). Válts modellt/szolgáltatót, vagy adj meg ingyenes API-kulcsot a Beállításokban (auth.pollinations.ai).';
+  }
+  return 'HTTP ' + status + ': ' + txt.slice(0, 200);
+}
+
 export async function loadScript(src: string): Promise<void> {
   return new Promise((res, rej) => {
     const s = document.createElement('script');
@@ -55,10 +67,64 @@ export async function loadScript(src: string): Promise<void> {
 }
 
 // Puter — fiókkal, kulcs nélkül
-async function ensurePuterSignedIn(): Promise<void> {
-  const w = window as unknown as { puter?: { auth?: { isSignedIn?: () => boolean; signIn?: () => Promise<void> } } };
-  if (w.puter?.auth?.isSignedIn?.()) return;
-  if (w.puter?.auth?.signIn) await w.puter.auth.signIn();
+interface PuterGlobal {
+  auth?: {
+    isSignedIn?: () => boolean;
+    signIn?: () => Promise<unknown>;
+    signOut?: () => void;
+    getUser?: () => Promise<{ username?: string; email?: string }>;
+  };
+  ai?: {
+    chat?: (m: unknown, o?: unknown) => Promise<unknown>;
+    listModels?: () => Promise<unknown>;
+  };
+}
+
+function puterGlobal(): PuterGlobal {
+  return (window as unknown as { puter?: PuterGlobal }).puter || {};
+}
+
+async function ensurePuterReady(): Promise<PuterGlobal> {
+  await loadScript('https://js.puter.com/v2/');
+  const p = puterGlobal();
+  if (!p.ai?.chat) throw new Error('A Puter.js nem töltődött be');
+  return p;
+}
+
+// Bejelentkezés állapota és funkciói a Beállításoknak és az AI-panelnek
+export async function puterSignedIn(): Promise<boolean> {
+  try {
+    await ensurePuterReady();
+    return !!puterGlobal().auth?.isSignedIn?.();
+  } catch {
+    return false;
+  }
+}
+
+export async function puterSignIn(): Promise<string> {
+  const p = await ensurePuterReady();
+  if (!p.auth?.isSignedIn?.()) {
+    if (!p.auth?.signIn) throw new Error('A Puter bejelentkezés nem elérhető');
+    await p.auth.signIn();
+  }
+  const u = p.auth?.getUser ? await p.auth.getUser() : undefined;
+  return u?.username || u?.email || 'bejelentkezve';
+}
+
+export async function puterSignOut(): Promise<void> {
+  const p = await ensurePuterReady();
+  p.auth?.signOut?.();
+}
+
+export async function puterUser(): Promise<string> {
+  try {
+    const p = await ensurePuterReady();
+    if (!p.auth?.isSignedIn?.()) return '';
+    const u = p.auth?.getUser ? await p.auth.getUser() : undefined;
+    return u?.username || u?.email || 'bejelentkezve';
+  } catch {
+    return '';
+  }
 }
 
 function toGoogleParts(content: string): { text: string }[] {
@@ -80,14 +146,13 @@ export async function callProvider(
   if (!P) throw new Error('Ismeretlen szolgáltató: ' + pid);
 
   if (pid === 'puter') {
-    await loadScript('https://js.puter.com/v2/');
-    await ensurePuterSignedIn();
-    const w = window as unknown as {
-      puter?: { ai: { chat: (m: unknown, o?: unknown) => Promise<unknown> } };
-    };
-    if (!w.puter?.ai?.chat) throw new Error('A Puter.js nem töltődött be');
+    const p = await ensurePuterReady();
+    if (!p.auth?.isSignedIn?.()) {
+      if (!p.auth?.signIn) throw new Error('A Puter bejelentkezés nem elérhető');
+      await p.auth.signIn();
+    }
     const flat = msgs.map(({ role, content }) => ({ role, content }));
-    const r = await w.puter.ai.chat(flat, { model });
+    const r = await p.ai!.chat!(flat, { model });
     const c = (r as { message?: { content?: unknown } })?.message?.content ?? r;
     const out =
       typeof c === 'string'
@@ -101,6 +166,8 @@ export async function callProvider(
 
   const key = getKeys()[pid] || '';
   if (P.key && !key) throw new Error('Nincs API-kulcs megadva — add meg a Beállításokban');
+  // opcionális kulcsú szolgáltatóknál (pl. Pollinations) a kulcs, ha meg van adva, magasabb limiteket/több modellt ad
+  const useKey = !!key && (P.key || !!P.optKey);
 
   let url: string;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -118,12 +185,16 @@ export async function callProvider(
     };
   } else {
     url = (pid === 'local' ? localBase() : P.base) + '/chat/completions';
-    if (P.key) headers.Authorization = 'Bearer ' + key;
+    if (useKey) headers.Authorization = 'Bearer ' + key;
     if (pid === 'openrouter') {
       headers['HTTP-Referer'] = location.origin.startsWith('http') ? location.origin : 'https://localhost';
       headers['X-Title'] = 'Kodstudio';
     }
     body = { model, messages: msgs, temperature: 0.7, max_tokens: 4096 };
+    if (pid === 'pollinations') {
+      // referrer: a Pollinations névtelen szintjén jobb limiteket ad
+      (body as Record<string, unknown>).referrer = 'ai-coder-studio';
+    }
   }
 
   let r: Response;
@@ -134,7 +205,9 @@ export async function callProvider(
     throw new Error(netHelp(url, e));
   }
   const txt = await r.text();
-  if (!r.ok) throw new Error(`HTTP ${r.status}: ${txt.slice(0, 300)}`);
+  if (!r.ok) {
+    throw new Error(pid === 'pollinations' ? pollinationsHelp(r.status, txt) : `HTTP ${r.status}: ${txt.slice(0, 300)}`);
+  }
   let d: {
     candidates?: { content?: { parts?: { text?: string }[] } }[];
     choices?: { message?: { content?: string } }[];
@@ -155,39 +228,102 @@ export async function callProvider(
 // Dinamikus modelllista-lekérdezés (OpenAI-kompatibilis /models végpont)
 export async function fetchModels(pid: string): Promise<[string, string][]> {
   const P = PROVIDERS[pid];
-  if (!P || !P.base) throw new Error('Ennél a szolgáltatónál nincs dinamikus modelllista');
+  if (!P) throw new Error('Ismeretlen szolgáltató');
+
+  // Puter — élő modellkatalógus a Puter.js-ből (kulcs nélkül is működik)
+  if (pid === 'puter') {
+    const p = await ensurePuterReady();
+    if (!p.ai?.listModels) throw new Error('A Puter modellkatalógusa nem elérhető');
+    const raw = await p.ai.listModels();
+    const arr: unknown[] = Array.isArray(raw)
+      ? raw
+      : Array.isArray((raw as { models?: unknown[] })?.models)
+        ? (raw as { models: unknown[] }).models
+        : [];
+    const list: [string, string][] = [];
+    const seen = new Set<string>();
+    for (const m of arr) {
+      const o = m as { id?: string; model_id?: string; provider?: string; name?: string; aliases?: string[] };
+      const id = o?.id || o?.model_id;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      list.push([String(id), String(o.provider ? o.provider + ' · ' : '') + String(o.name || o.aliases?.[0] || id)]);
+    }
+    if (!list.length) throw new Error('A Puter nem adott vissza modellt');
+    const dyn = loadDynModels();
+    dyn[pid] = list;
+    saveDynModels(dyn);
+    return list;
+  }
+
+  if (!P.base) throw new Error('Ennél a szolgáltatónál nincs dinamikus modelllista');
   const key = getKeys()[pid] || '';
   if (P.key && !key) throw new Error('Nincs API-kulcs megadva');
 
   let url: string;
   const headers: Record<string, string> = {};
+  const urlsToTry: string[] = [];
   if (pid === 'google') {
     url = `${P.base}/models?key=${encodeURIComponent(key)}`;
+    urlsToTry.push(url);
   } else {
     url = (pid === 'local' ? localBase() : P.base) + '/models';
-    if (P.key) headers.Authorization = 'Bearer ' + key;
+    if ((P.key || P.optKey) && key) headers.Authorization = 'Bearer ' + key;
     if (pid === 'openrouter') headers['X-Title'] = 'Kodstudio';
+    urlsToTry.push(url);
+    // Pollinations: az OpenAI-kompatibilis lista mellett a sima /models is megpróbálható
+    if (pid === 'pollinations' && url !== 'https://text.pollinations.ai/models') {
+      urlsToTry.push('https://text.pollinations.ai/models');
+    }
   }
 
-  let r: Response;
-  try {
-    r = await fetch(url, { headers });
-  } catch (e) {
-    throw new Error(netHelp(url, e));
+  let r: Response | null = null;
+  let lastStatus = 0;
+  let lastBody = '';
+  for (const u of urlsToTry) {
+    try {
+      const res = await fetch(u, { headers });
+      if (res.ok) {
+        r = res;
+        url = u;
+        break;
+      }
+      lastStatus = res.status;
+      lastBody = (await res.text()).slice(0, 300);
+    } catch (e) {
+      lastBody = e instanceof Error ? e.message : String(e);
+    }
   }
-  if (!r.ok) throw new Error('HTTP ' + r.status + ' (' + url + ')');
-  const d = (await r.json()) as {
+  if (!r) {
+    if (pid === 'pollinations') throw new Error(pollinationsHelp(lastStatus || 0, lastBody));
+    throw new Error('HTTP ' + (lastStatus || '—') + ' (' + url + ') ' + lastBody.slice(0, 120));
+  }
+  let d: unknown;
+  try {
+    d = await r.json();
+  } catch {
+    throw new Error('A válasz nem értelmezhető JSON');
+  }
+  // Két formátum: {data:[{id,...}]} (OpenAI) vagy sima tömb [{name,...}] (pl. Pollinations /models)
+  const g = d as {
     data?: { id?: string; name?: string }[];
     models?: { name?: string; displayName?: string }[];
   };
+  const flat = Array.isArray(d) ? (d as { name?: string; id?: string; description?: string }[]) : g.data || [];
   const list: [string, string][] =
     pid === 'google'
-      ? (d.models || [])
+      ? (g.models || [])
           .filter((m) => m.name && String(m.name).includes('generateContent'))
           .map((m) => [String(m.name).replace('models/', ''), m.displayName || String(m.name)])
-      : (d.data || [])
-          .filter((m) => m.id)
-          .map((m) => [String(m.id), String(m.name || m.id)]);
+      : (
+          flat as { name?: string; id?: string; description?: string }[]
+        )
+          .map((m) => m.id || m.name)
+          .filter((id): id is string => !!id)
+          .map((id) => {
+            const o = flat.find((x) => (x.id || x.name) === id) as { description?: string; name?: string } | undefined;
+            return [id, o?.description || o?.name || id] as [string, string];
+          });
   if (!list.length) throw new Error('A szolgáltató nem adott vissza modellt');
   const dyn = loadDynModels();
   dyn[pid] = list;
