@@ -313,13 +313,22 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   deleteProject(id) {
     const { projects } = get();
-    if (projects.length < 2) {
-      toast.warning('Legalább egy projektnek maradnia kell');
+    const rest = projects.filter((p) => p.id !== id);
+    if (!rest.length) {
+      // Az utolsó projekt is törölhető — helyette azonnal üres új projekt készül,
+      // hogy a stúdió mindig működőképes maradjon.
+      const p = newProjectObj('Új projekt', 'html');
+      set({ projects: [p], activeId: p.id, view: 'code' });
+      get().persist();
+      get().refreshPreview();
+      toast.success('Projekt törölve — üres új projekt készült helyette');
       return;
     }
-    const rest = projects.filter((p) => p.id !== id);
-    const activeId = rest[0].id;
-    set({ projects: rest, activeId, view: 'code' });
+    // Ha az aktív projektet töröltük, az első megmaradóra váltunk;
+    // a Projektek nézetben maradunk, hogy a többi projekt látszódjon.
+    const nextActive = get().activeId === id ? rest[0].id : get().activeId;
+    const nextView = get().view === 'projects' ? 'projects' : 'code';
+    set({ projects: rest, activeId: nextActive, view: nextView });
     get().persist();
     get().refreshPreview();
     toast.success('Projekt törölve');

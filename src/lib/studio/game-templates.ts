@@ -4,6 +4,7 @@
  * egy kattintással új projekt készíthető belőlük. */
 
 import type { LangKey } from './types';
+import { EXTRA_TEMPLATES } from './game-templates-extra';
 
 export interface GameTemplate {
   id: string;
@@ -98,7 +99,7 @@ const TETRIS =
   'if(over){x.fillStyle="rgba(0,0,0,.6)";x.fillRect(0,0,C.width,C.height)}\n' +
   '}\n' +
   'function loop(t){if(!over&&t-dropT>500){dropT=t;drop()}draw();requestAnimationFrame(loop)}\n' +
-  "addEventListener('keydown',function(e){var k=e.key;if(k==='ArrowLeft')move(-1);if(k==='ArrowRight')move(1);if(k==='ArrowDown')drop();if(k==='ArrowUp')rotate();if(k===' ')hard();});\n" +
+  "addEventListener('keydown',function(e){var k=e.key;if(k.indexOf('Arrow')===0||k===' ')e.preventDefault();if(k==='ArrowLeft')move(-1);if(k==='ArrowRight')move(1);if(k==='ArrowDown')drop();if(k==='ArrowUp')rotate();if(k===' ')hard();});\n" +
   'reset();requestAnimationFrame(loop);\n' +
   '<\/script>' + TAIL;
 
@@ -279,15 +280,24 @@ const FLAPPY =
   'if(!over){frame++;bird.vy+=0.42;bird.y+=bird.vy;\n' +
   'if(frame%95===0)pipes.push({x:C.width,g:70+Math.random()*220,passed:false});\n' +
   'pipes.forEach(function(p){p.x-=2.6});pipes=pipes.filter(function(p){return p.x>-60});\n' +
-  'pipes.forEach(function(p){if(!p.passed&&p.x+52<80){p.passed=true;score++;hud()}});\n' +
-  'var hitG=bird.y>470||bird.y<0;\n' +
-  'var hitP=pipes.some(function(p){return 80+16>p.x&&80-16<p.x+52&&(bird.y-14<p.g||bird.y+14>p.g+130)});\n' +
+  'pipes.forEach(function(p){if(!p.passed&&p.x+52<64){p.passed=true;score++;hud()}});\n' +
+  'var hitG=bird.y+13>470||bird.y-13<0;\n' +
+  'var hitP=pipes.some(function(p){return 80+11>p.x&&80-11<p.x+52&&(bird.y-10<p.g||bird.y+10>p.g+130)});\n' +
   'if(hitG||hitP){over=true;document.getElementById("over").textContent="💥 Vége! Pont: "+score}}\n' +
   "x.fillStyle='#0c1a2e';x.fillRect(0,0,C.width,C.height);\n" +
   "x.fillStyle='#16a34a';pipes.forEach(function(p){x.fillRect(p.x,0,52,p.g);x.fillRect(p.x,p.g+130,52,C.height-p.g-130)});\n" +
   "x.fillStyle='#334155';x.fillRect(0,470,C.width,C.height-470);\n" +
-  "x.font='28px serif';x.fillText('🐤',64,bird.y+10);\n" +
+  'drawBird(80,bird.y);\n' +
   'requestAnimationFrame(loop)}\n' +
+  // Rajzolt csirke: JOBBRA néz (a csövek felé), csapkodó szárnnyal — emoji helyett, így sosem áll hátrafelé
+  'function drawBird(bx,by){\n' +
+  "var wing=over?0.15:(bird.vy<0?-0.7:Math.sin(frame/5)*0.35+0.15);\n" +
+  "x.fillStyle='#facc15';x.beginPath();x.arc(bx,by,14,0,7);x.fill();\n" +
+  "x.fillStyle='#eab308';x.beginPath();x.ellipse(bx-5,by+4+wing*3,9,5,wing,0,7);x.fill();\n" +
+  "x.fillStyle='#fff';x.beginPath();x.arc(bx+6,by-5,4.5,0,7);x.fill();\n" +
+  "x.fillStyle='#111827';x.beginPath();x.arc(bx+7.5,by-5,2,0,7);x.fill();\n" +
+  "x.fillStyle='#f97316';x.beginPath();x.moveTo(bx+11,by-3);x.lineTo(bx+22,by+1);x.lineTo(bx+11,by+5);x.closePath();x.fill();\n" +
+  '}\n' +
   "C.addEventListener('mousedown',flap);C.addEventListener('touchstart',function(e){e.preventDefault();flap()},{passive:false});\n" +
   "addEventListener('keydown',function(e){if(e.key===' '){e.preventDefault();flap()}});\n" +
   'reset();requestAnimationFrame(loop);\n' +
@@ -330,41 +340,65 @@ const PLAT =
   'reset();requestAnimationFrame(loop);\n' +
   '<\/script>' + TAIL;
 
-/* ————————————————— 10. ŰRLÖVŐ ————————————————— */
+/* ————————————————— 10. ASZTEROIDA-LÖVŐ —————————————————
+ * Valódi aszteroida-lövő: a hajó FELFELÉ néz (rajzolt rakéta, orr fent), a
+ * lövedékek az orrból indulnak, a hulló köveket lődd szét — nagy aszteroida
+ * kettéhasad. Vesztés csak akkor van, ha kő találja el a hajót. */
 const SHOOTER =
   HEAD + DARK +
   '#c{background:#050510;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
-  '</style></head><body>\n<h1>🚀 Űrlövő</h1>\n' +
+  '</style></head><body>\n<h1>☄️ Aszteroida-lövő</h1>\n' +
   '<div id="hud">Pont: <b id="sc">0</b> · Élet: <b id="lv">3</b> · Hullám: <b id="wv">1</b></div>\n' +
   '<canvas id="c" width="480" height="560"></canvas>\n' +
   '<div id="st" style="min-height:20px;font-size:14px;color:#f87171"></div>\n' +
-  '<div><button onclick="reset()">↻ Új játék</button> <small style="color:#64748b">← → vagy húzd az ujjad</small></div>\n' +
+  '<div><button onclick="reset()">↻ Új játék</button> <small style="color:#64748b">← → vagy húzd az ujjad — a hajó magától lő</small></div>\n' +
   '<script>\n' +
   "var C=document.getElementById('c'),x=C.getContext('2d');\n" +
-  'var ship,bul,ali,alive,frame,score,lives,wave,over,dir;\n' +
-  'function reset(){ship={x:C.width/2};bul=[];score=0;lives=3;wave=1;over=false;frame=0;dir=1;spawn();document.getElementById("st").textContent="";hud()}\n' +
-  'function spawn(){ali=[];for(var r=0;r<4;r++)for(var cc=0;cc<8;cc++)ali.push({x:60+cc*46,y:50+r*44,ok:true});alive=32}\n' +
+  'var ship,bul,ast,frame,score,lives,wave,over,spawnT,inv;\n' +
+  'function reset(){ship={x:C.width/2};bul=[];ast=[];score=0;lives=3;wave=1;over=false;frame=0;spawnT=40;inv=0;document.getElementById("st").textContent="";hud()}\n' +
   'function hud(){document.getElementById("sc").textContent=score;document.getElementById("lv").textContent=lives;document.getElementById("wv").textContent=wave}\n' +
-  'function fire(){if(!over&&frame%8===0)bul.push({x:ship.x,y:490})}\n' +
+  // aszteroida: egyenetlen sokszög, 3 méret (nagy→közepes→kicsi)
+  'function mkAst(size,ax,ay){var r=size===3?30:size===2?20:12;var pts=[];for(var i=0;i<8;i++)pts.push(0.72+Math.random()*0.5);\n' +
+  'return {x:ax!==undefined?ax:20+r+Math.random()*(C.width-40-2*r),y:ay!==undefined?ay:-40,size:size,r:r,pts:pts,rot:Math.random()*7,vr:(Math.random()-0.5)*0.05,vy:0.9+Math.random()*0.7+wave*0.18,vx:(Math.random()-0.5)*0.8}}\n' +
+  'function fire(){if(frame%12===0)bul.push({x:ship.x,y:472})}\n' +
   'function loop(){\n' +
   'frame++;\n' +
   'if(!over){\n' +
+  'if(inv>0)inv--;\n' +
   'fire();\n' +
-  'var speed=0.6+wave*0.25;\n' +
-  'var edge=false;ali.forEach(function(a){if(!a.ok)return;a.x+=dir*speed;if(a.x<20||a.x>C.width-20)edge=true});\n' +
-  'if(edge){dir*=-1;ali.forEach(function(a){a.y+=16})}\n' +
-  'bul.forEach(function(b2){b2.y-=8});bul=bul.filter(function(b2){return b2.y>-10});\n' +
-  'ali.forEach(function(a){if(a.ok&&bul.some(function(b2,i){if(Math.abs(b2.x-a.x)<18&&Math.abs(b2.y-a.y)<18){bul.splice(i,1);return true}})){a.ok=false;alive--;score+=10;hud()}});\n' +
-  'if(!alive){wave++;hud();spawn()}\n' +
-  'if(ali.some(function(a){return a.ok&&a.y>470})){lives--;hud();ali.forEach(function(a){a.y-=120});if(lives<=0){over=true;document.getElementById("st").textContent="💥 Az idegenek elértek — vége!"}}\n' +
+  'spawnT--;\n' +
+  'if(spawnT<=0){ast.push(mkAst(Math.random()<0.75?3:2));spawnT=Math.max(28,90-wave*9)}\n' +
+  'bul.forEach(function(b){b.y-=8.5});bul=bul.filter(function(b){return b.y>-12});\n' +
+  'ast.forEach(function(a){a.y+=a.vy;a.x+=a.vx;a.rot+=a.vr;if(a.x<a.r)a.vx=Math.abs(a.vx);if(a.x>C.width-a.r)a.vx=-Math.abs(a.vx)});\n' +
+  // lövedék-találat: nagy → 2 közepes, közepes → 2 kicsi, kicsi → eltűnik
+  'for(var ai=ast.length-1;ai>=0;ai--){var a=ast[ai],hit=false;\n' +
+  'for(var bi=bul.length-1;bi>=0;bi--){var b=bul[bi];if(Math.abs(b.x-a.x)<a.r+4&&Math.abs(b.y-a.y)<a.r+6){bul.splice(bi,1);hit=true;break}}\n' +
+  'if(hit){if(a.size>1){ast.push(mkAst(a.size-1,a.x-a.r*0.6,a.y));ast.push(mkAst(a.size-1,a.x+a.r*0.6,a.y))}score+=a.size*10;ast.splice(ai,1);hud()}}\n' +
+  // a lehullott aszteroida nem büntet — csak elúszik; VESZTÉS csak ütközéskor van
+  'ast=ast.filter(function(a){return a.y<C.height+70});\n' +
+  // hajó-ütközés (rövid sebezhetetlenség után újra)
+  'if(inv===0)for(var si=ast.length-1;si>=0;si--){var a2=ast[si];\n' +
+  'if(a2.y+a2.r>462&&a2.y<524&&Math.abs(a2.x-ship.x)<a2.r+11){ast.splice(si,1);lives--;inv=80;hud();\n' +
+  'if(lives<=0){over=true;document.getElementById("st").textContent="💥 Az aszteroida eltalálta a hajót — vége! Pont: "+score}\n' +
+  'break}}\n' +
+  'if(!over&&frame%420===0){wave++;hud()}\n' +
   '}\n' +
   "x.fillStyle='#050510';x.fillRect(0,0,C.width,C.height);\n" +
-  "x.font='24px serif';\n" +
-  "x.fillStyle='#f8fafc';ali.forEach(function(a){if(a.ok)x.fillText('👾',a.x-11,a.y+8)});\n" +
-  "x.fillStyle='#22d3ee';bul.forEach(function(b2){x.fillRect(b2.x-1.5,b2.y,3,10)});\n" +
-  "x.fillText('🚀',ship.x-14,514);\n" +
+  "x.fillStyle='#8ea2ff';for(var s2=0;s2<24;s2++){x.fillRect((s2*197)%C.width,(s2*131)%C.height,2,2)}\n" +
+  'ast.forEach(function(a){x.save();x.translate(a.x,a.y);x.rotate(a.rot);\n' +
+  "x.fillStyle='#8a7f70';x.beginPath();\n" +
+  'for(var i=0;i<8;i++){var an=i/8*Math.PI*2,rr=a.r*a.pts[i];var px2=Math.cos(an)*rr,py2=Math.sin(an)*rr;if(i)x.lineTo(px2,py2);else x.moveTo(px2,py2)}\n' +
+  "x.closePath();x.fill();x.strokeStyle='#57534e';x.stroke();x.restore()});\n" +
+  "x.fillStyle='#fbbf24';bul.forEach(function(b){x.fillRect(b.x-2,b.y-9,4,12)});\n" +
+  // hajó: FELFELÉ néző rakéta — az orr a lövedékek irányába mutat; sebezhetetlenség alatt villog
+  'if(!(inv>0&&(frame>>2)%2===0)){var sx=ship.x;\n' +
+  "x.fillStyle='#22d3ee';x.beginPath();x.moveTo(sx,472);x.lineTo(sx-15,514);x.lineTo(sx-15,502);x.lineTo(sx-6,496);x.lineTo(sx+6,496);x.lineTo(sx+15,502);x.lineTo(sx+15,514);x.closePath();x.fill();\n" +
+  "x.fillStyle='#0e7490';x.fillRect(sx-4,494,8,12);\n" +
+  "x.fillStyle='#f97316';x.beginPath();x.moveTo(sx-5,514);x.lineTo(sx,522+Math.sin(frame/3)*3);x.lineTo(sx+5,514);x.closePath();x.fill();\n" +
+  '}\n' +
   'requestAnimationFrame(loop)}\n' +
-  "addEventListener('keydown',function(e){if(e.key==='ArrowLeft')ship.x-=22;if(e.key==='ArrowRight')ship.x+=22;ship.x=Math.max(16,Math.min(C.width-16,ship.x))});\n" +
+  "addEventListener('keydown',function(e){if(e.key.indexOf('Arrow')===0||e.key===' ')e.preventDefault();\n" +
+  'if(e.key===\'ArrowLeft\')ship.x-=22;if(e.key===\'ArrowRight\')ship.x+=22;ship.x=Math.max(16,Math.min(C.width-16,ship.x))});\n' +
   "function tptr(e){var r=C.getBoundingClientRect();var cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;ship.x=Math.max(16,Math.min(C.width-16,cx*C.width/r.width))}\n" +
   "C.addEventListener('mousemove',tptr);C.addEventListener('touchmove',function(e){e.preventDefault();tptr(e)},{passive:false});\n" +
   'reset();requestAnimationFrame(loop);\n' +
@@ -410,10 +444,13 @@ const PONG =
 const MAZE =
   HEAD + DARK +
   '#c{background:#0f172a;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
+  '.pad{display:flex;gap:6px;justify-content:center}' +
+  '.pad button{width:52px}' +
   '</style></head><body>\n<h1>🧭 Labirintus</h1>\n' +
   '<div id="hud">Lépések: <b id="st2">0</b></div>\n' +
   '<canvas id="c" width="480" height="352"></canvas>\n<div id="st" style="min-height:20px;font-size:15px;color:#4ade80"></div>\n' +
-  '<div><button onclick="reset()">↻ Új labirintus</button> <small style="color:#64748b">nyilak / WASD</small></div>\n' +
+  '<div><button onclick="reset()">↻ Új labirintus</button> <small style="color:#64748b">nyilak / WASD / gombok</small></div>\n' +
+  '<div class="pad"><button onclick="move(&quot;up&quot;)" aria-label="Fel">▲</button><button onclick="move(&quot;left&quot;)" aria-label="Balra">◀</button><button onclick="move(&quot;down&quot;)" aria-label="Le">▼</button><button onclick="move(&quot;right&quot;)" aria-label="Jobbra">▶</button></div>\n' +
   '<script>\n' +
   "var C=document.getElementById('c'),x=C.getContext('2d'),CW=15,CH=11,S=32;\n" +
   'var walls,px,py,steps,won;\n' +
@@ -702,9 +739,9 @@ export const GAME_TEMPLATES: GameTemplate[] = [
   { id: '2048', name: '2048', emoji: '🔢', desc: 'Csúsztatós számegyesítő: azonos számok összeadódnak, cél a 2048-as kocka.', kind: 'jatek', lang: 'html', code: G2048 },
   { id: 'amoba', name: 'Amőba', emoji: '⭕', desc: '3×3-as tic-tac-toe ügyes gépi ellenféllel, eredmény-számlálóval.', kind: 'jatek', lang: 'html', code: TTT },
   { id: 'memoria', name: 'Memóriakártya', emoji: '🃏', desc: 'Párokat kereső kártyajáték: fordíts fel két lapot, találj minden párt a legkevesebb lépésből.', kind: 'jatek', lang: 'html', code: MEMORY },
-  { id: 'flappy', name: 'Flappy', emoji: '🐤', desc: 'Repülj át a csövek között: koppanásra emelkedik a madár, ütközésnél vége.', kind: 'jatek', lang: 'html', code: FLAPPY },
+  { id: 'flappy', name: 'Flappy', emoji: '🐤', desc: 'Repülj át a csövek között: koppanásra emelkedik a rajzolt csirke (szárnnyal), ütközésnél vége.', kind: 'jatek', lang: 'html', code: FLAPPY },
   { id: 'platformer', name: 'Ugrálós kaland', emoji: '🏃', desc: 'Mini platformer: futás, ugrálás, érmegyűjtés lebegő polcokon.', kind: 'jatek', lang: 'html', code: PLAT },
-  { id: 'urlovo', name: 'Űrlövő', emoji: '🚀', desc: 'Space-invaders jellegű lövöldözés: hullámokban érkező idegenek, pontok, életek.', kind: 'jatek', lang: 'html', code: SHOOTER },
+  { id: 'urlovo', name: 'Aszteroida-lövő', emoji: '☄️', desc: 'Aszteroida-lövő: a felfelé néző hajó magától lő, a nagy kövek szétrobbannak kicsikre — ütközésnél vesztesz életet.', kind: 'jatek', lang: 'html', code: SHOOTER },
   { id: 'pong', name: 'Ping-pong', emoji: '🏓', desc: 'Pong gép ellen: ütőmozgás egérrel/érintéssel, 5 pontig tart a meccs.', kind: 'jatek', lang: 'html', code: PONG },
   { id: 'labirintus', name: 'Labirintus', emoji: '🧭', desc: 'Minden alkalommal más, generált labirintus — jusson el a zászlóig lépéseket számolva.', kind: 'jatek', lang: 'html', code: MAZE },
   { id: 'simon', name: 'Simon mondja', emoji: '🎵', desc: 'Szín- és hangszekvencia memorizálása, egyre hosszabb sorokkal.', kind: 'jatek', lang: 'html', code: SIMON },
@@ -714,4 +751,5 @@ export const GAME_TEMPLATES: GameTemplate[] = [
   { id: 'teendok', name: 'Teendőlista', emoji: '📝', desc: 'Alkalmazás-sablon: feladatok hozzáadása, kipipálása, törlése, kész-számláló.', kind: 'app', lang: 'html', code: TODO },
   { id: 'kalkulator', name: 'Kalkulátor', emoji: '🧮', desc: 'Alkalmazás-sablon: négy alapművelet, billentyűzettel is vezérelhető kijelzővel.', kind: 'app', lang: 'html', code: CALC },
   { id: 'jelszo', name: 'Jelszó-generátor', emoji: '🔐', desc: 'Alkalmazás-sablon: biztonságos véletlen jelszavak hossz- és karakterkészlet-választással.', kind: 'app', lang: 'html', code: PASSGEN },
+  ...EXTRA_TEMPLATES,
 ];

@@ -9,13 +9,14 @@ import { useStudio } from '@/lib/studio/store';
 import { LANGS } from '@/lib/studio/constants';
 import { GAME_TEMPLATES } from '@/lib/studio/game-templates';
 import type { LangKey } from '@/lib/studio/types';
-import { exportZip } from '@/lib/studio/exporters';
+import { exportZip, exportExeKit } from '@/lib/studio/exporters';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { FilePlus2, Trash2, Pencil, Download, PlayCircle, Search, Gamepad2 } from 'lucide-react';
+import { FilePlus2, Trash2, Pencil, Download, PackageOpen, PlayCircle, Search, Gamepad2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 export default function ProjectsView() {
   const projects = useStudio((s) => s.projects);
@@ -47,8 +48,12 @@ export default function ProjectsView() {
   return (
     <div className="flex-1 overflow-y-auto p-4 md:p-6">
       <h2 className="text-lg font-semibold mb-1 text-zinc-100">Projektek</h2>
-      <p className="text-sm text-zinc-400 mb-4">
+      <p className="text-sm text-zinc-400 mb-1">
         Alkalmazások készítése kódolási tudás nélkül — az AI írja a kódot, te csak leírod, mit szeretnél.
+      </p>
+      <p className="text-[12px] text-zinc-500 mb-4">
+        Több projektet is kezelhetsz párhuzamosan: itt mindegyik látszik, bármelyiket megnyithatod, átnevezheted,
+        ZIP-ben letöltheted vagy törölheted (az utolsó projektet is — helyette üres új készül).
       </p>
 
       <Card className="mb-6 border-zinc-800 bg-zinc-900/60">
@@ -193,7 +198,11 @@ export default function ProjectsView() {
                       className="size-7 text-zinc-400 hover:text-rose-300"
                       title="Törlés"
                       onClick={() => {
-                        if (confirm(`Törlöd ezt a projektet: ${p.name}?`)) deleteProject(p.id);
+                        const msg =
+                          projects.length === 1
+                            ? 'Ez az utolsó projekt — törlés után automatikusan készül egy üres új projekt. Törlöd: ' + p.name + '?'
+                            : `Törlöd ezt a projektet: ${p.name}?`;
+                        if (confirm(msg)) deleteProject(p.id);
                       }}
                     >
                       <Trash2 className="size-3.5" />
@@ -235,6 +244,18 @@ export default function ProjectsView() {
                     onClick={() => exportZip(p)}
                   >
                     <Download className="size-4" /> ZIP
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-zinc-700 text-zinc-300"
+                    title="EXE telepítő-készlet letöltése — a ZIP-ben a build.bat készíti el a Windows telepítőt"
+                    onClick={() => {
+                      exportExeKit(p);
+                      toast.success('EXE telepítő-készlet letöltve — a ZIP-ben futtasd a build.bat-ot', { duration: 9000 });
+                    }}
+                  >
+                    <PackageOpen className="size-4" /> EXE
                   </Button>
                 </div>
               </CardContent>

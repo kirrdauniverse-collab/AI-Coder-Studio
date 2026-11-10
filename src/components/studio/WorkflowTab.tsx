@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { Plus, Square, Play, Trash2, Factory, Eye, ChevronUp, ChevronDown, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
+import InfoTip from './InfoTip';
 
 const WF_STATUS: Record<string, [string, string]> = {
   pending: ['− vár', ''],
@@ -26,6 +27,12 @@ const WF_STATUS: Record<string, [string, string]> = {
   error: ['❌ hiba', 'text-rose-300'],
   stopped: ['■ megállítva', 'text-zinc-400'],
 };
+
+// A gyártósor teljes működését magyarázó szöveg — buborékban jelenik meg,
+// hogy ne foglalja el állandóan a helyet (rámutatás / nyomva tartás / koppintás az ⓘ-n)
+function gyartosorTip(name: string, desc: string): string {
+  return `${name} — ${desc}\n\nA lépések sorban, automatikusan futnak; minden lépés kimenete kontextusként továbbadódik a következőnek. A futás a ■ Stop gombbal bármikor megszakítható — a kész részeredmények megmaradnak.\n\nHiba esetén a futás megáll, de a hibás lépés a ↻ gombjával ÚJRAFUTTATHATÓ (előbb nyugodtan cserélj modellt vagy szolgáltatót) — vagy indítsd újra az Indítással, ami a kész lépéseket átugorva onnan folytat. A ✅ kész lépések sem vesznek el: a ↻ gombjukkal ÚJRAGENERÁLHATÓK.\n\nAz eredmény a lépés alatt jelenik meg, onnan illeszthető a szerkesztőbe. A feltöltött saját tartalmak (asszetek) minden lépésben megjelennek az AI felé.`;
+}
 
 export default function WorkflowTab() {
   const project = useStudio((s) => s.projects.find((p) => p.id === s.activeId));
@@ -82,13 +89,10 @@ export default function WorkflowTab() {
         </Button>
       </div>
 
-      <div className="text-[10.5px] leading-snug text-zinc-500">
-        <b className="text-zinc-400">Gyártósor:</b> {preset.emoji} {preset.name} — {preset.desc} A lépések sorban, automatikusan futnak;
-        minden lépés kimenete kontextusként továbbadódik a következőnek. A futás a ■ Stop gombbal bármikor megszakítható — a
-        kész részeredmények megmaradnak. Hiba esetén a futás megáll, de a hibás lépés a ↻ gombjával ÚJRAFUTTATHATÓ (előbb
-        nyugodtan cserélj modellt vagy szolgáltatót) — vagy indítsd újra az Indítással, ami a kész lépéseket átugorva onnan
-        folytat. A ✅ kész lépések sem vesznek el: a ↻ gombjukkal ÚJRA GENERÁLHATÓK. Az eredmény a lépés alatt jelenik meg,
-        onnan illeszthető a szerkesztőbe. A feltöltött saját tartalmak (asszetek) minden lépésben megjelennek az AI felé.
+      <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+        <b className="text-zinc-400">Gyártósor:</b>
+        <span className="truncate">{preset.emoji} {preset.name} ({preset.steps.length} lépés)</span>
+        <InfoTip side="bottom" text={gyartosorTip(preset.name, preset.desc)} />
       </div>
 
       {steps.length === 0 && (

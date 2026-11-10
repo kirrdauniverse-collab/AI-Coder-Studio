@@ -16,12 +16,13 @@ import AiPanel from './AiPanel';
 import StudioPanel from './StudioPanel';
 import SettingsDialog from './SettingsDialog';
 import IntegrationsDialog from './IntegrationsDialog';
-import { exportZip } from '@/lib/studio/exporters';
+import { exportZip, exportExeKit } from '@/lib/studio/exporters';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Bug, Download, FolderOpen, MessageCircle, Plug, Settings, X, Zap } from 'lucide-react';
+import { Bug, Download, FolderOpen, MessageCircle, PackageOpen, Plug, Settings, X, Zap } from 'lucide-react';
+import { toast } from 'sonner';
 
 const VIEWS: { key: 'projects' | 'studio' | 'code' | 'preview' | 'ai'; label: string }[] = [
   { key: 'projects', label: 'Projektek' },
@@ -37,6 +38,7 @@ export default function StudioApp() {
   const setView = useStudio((s) => s.setView);
   const init = useStudio((s) => s.init);
   const project = useStudio((s) => s.projects.find((p) => p.id === s.activeId));
+  const projects = useStudio((s) => s.projects);
   const renameProject = useStudio((s) => s.renameProject);
   const errorFix = useStudio((s) => s.errorFix);
   const busy = useStudio((s) => s.busy);
@@ -104,15 +106,32 @@ export default function StudioApp() {
         )}
         <div className="flex-1" />
         {project && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 text-[11.5px] px-2 text-zinc-400 hover:text-emerald-300"
-            title="Aktuális projekt letöltése ZIP-ben"
-            onClick={() => exportZip(project)}
-          >
-            <Download className="size-3.5" /><span className="hidden sm:inline ml-1">ZIP</span>
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 text-[11.5px] px-2 text-zinc-400 hover:text-emerald-300"
+              title="Aktuális projekt letöltése ZIP-ben"
+              onClick={() => exportZip(project)}
+            >
+              <Download className="size-3.5" /><span className="hidden sm:inline ml-1">ZIP</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 text-[11.5px] px-2 text-zinc-400 hover:text-amber-300"
+              title="EXE telepítő-készlet: kicsomagolva a build.bat elkészíti a Windows telepítőt (Node.js kell egy alkalommal)"
+              onClick={() => {
+                exportExeKit(project);
+                toast.success('EXE telepítő-készlet letöltve — a ZIP-ben futtasd a build.bat-ot', {
+                  description: 'A böngésző nem tud közvetlenül .exe-t fordítani: a készletben egy parancsos build van (npm run dist), a kész installer a dist mappában jelenik meg. A ZIP-ben az app már most is fut (index.html).',
+                  duration: 9000,
+                });
+              }}
+            >
+              <PackageOpen className="size-3.5" /><span className="hidden sm:inline ml-1">EXE</span>
+            </Button>
+          </>
         )}
         <Button
           size="sm"
@@ -314,7 +333,7 @@ export default function StudioApp() {
             onClick={() => setView(v.key)}
             className={`text-[10.5px] ${view === v.key ? 'text-emerald-400 font-semibold bg-zinc-800/60' : 'text-zinc-400'}`}
           >
-            {v.label}
+            {v.key === 'projects' ? `Projektek${projects.length > 1 ? ` (${projects.length})` : ''}` : v.label}
           </button>
         ))}
       </nav>
