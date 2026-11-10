@@ -1,0 +1,402 @@
+     1→    28→/* ————————————————— 1. KÍGYÓ ————————————————— */
+     2→    29→const SNAKE =
+     3→    30→  HEAD + DARK +
+     4→    31→  '#c{background:#111827;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
+     5→    32→  '.pad{display:grid;grid-template-columns:repeat(3,58px);gap:6px;justify-content:center}' +
+     6→    33→  '#over{font-size:15px;color:#f87171;min-height:20px}' +
+     7→    34→  '</style></head><body>\n<h1>🐍 Kígyó</h1>\n' +
+     8→    35→  '<div id="hud">Pont: <b id="sc">0</b> · Legjobb: <b id="hi">0</b></div>\n' +
+     9→    36→  '<canvas id="c" width="480" height="480"></canvas>\n<div id="over"></div>\n' +
+    10→    37→  '<div class="pad"><span></span><button onclick="setDir(0,-1)">▲</button><span></span>' +
+    11→    38→  '<button onclick="setDir(-1,0)">◀</button><button onclick="reset()">↻</button><button onclick="setDir(1,0)">▶</button>' +
+    12→    39→  '<span></span><button onclick="setDir(0,1)">▼</button><span></span></div>\n' +
+    13→    40→  '<script>\n' +
+    14→    41→  "var C=document.getElementById('c'),x=C.getContext('2d'),N=24,S=C.width/N;\n" +
+    15→    42→  'var snake,dir,food,score,hi=0,dead,tick=0;\n' +
+    16→    43→  'function reset(){snake=[{x:12,y:12},{x:11,y:12},{x:10,y:12}];dir={x:1,y:0};score=0;dead=false;place();document.getElementById("over").textContent="";hud();}\n' +
+    17→    44→  'function place(){do{food={x:(Math.random()*N)|0,y:(Math.random()*N)|0}}while(snake.some(function(s){return s.x===food.x&&s.y===food.y}))}\n' +
+    18→    45→  'function hud(){document.getElementById("sc").textContent=score;if(score>hi){hi=score;document.getElementById("hi").textContent=hi}}\n' +
+    19→    46→  'function setDir(a,b){if(dir.x!==-a||dir.y!==-b)dir={x:a,y:b}}\n' +
+    20→    47→  'function step(){\n' +
+    21→    48→  'var h={x:(snake[0].x+dir.x+N)%N,y:(snake[0].y+dir.y+N)%N};\n' +
+    22→    49→  'if(snake.some(function(s){return s.x===h.x&&s.y===h.y})){dead=true;document.getElementById("over").textContent="Vége! Pont: "+score+" — ↻ újrakezdés";return}\n' +
+    23→    50→  'snake.unshift(h);\n' +
+    24→    51→  'if(h.x===food.x&&h.y===food.y){score++;hud();place()}else{snake.pop()}\n' +
+    25→    52→  '}\n' +
+    26→    53→  'function draw(){\n' +
+    27→    54→  "x.fillStyle='#111827';x.fillRect(0,0,C.width,C.height);\n" +
+    28→    55→  "x.fillStyle='#ef4444';x.fillRect(food.x*S+2,food.y*S+2,S-4,S-4);\n" +
+    29→    56→  "snake.forEach(function(s,i){x.fillStyle=i?'#22c55e':'#4ade80';x.fillRect(s.x*S+1,s.y*S+1,S-2,S-2)});\n" +
+    30→    57→  "if(dead){x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,0,C.width,C.height)}\n" +
+    31→    58→  '}\n' +
+    32→    59→  'function loop(){if(!dead&&++tick%4===0)step();draw();requestAnimationFrame(loop)}\n' +
+    33→    60→  "addEventListener('keydown',function(e){var k=e.key;\n" +
+    34→    61→  "if(k==='ArrowUp'||k==='w')setDir(0,-1);if(k==='ArrowDown'||k==='s')setDir(0,1);\n" +
+    35→    62→  "if(k==='ArrowLeft'||k==='a')setDir(-1,0);if(k==='ArrowRight'||k==='d')setDir(1,0);});\n" +
+    36→    63→  'reset();requestAnimationFrame(loop);\n' +
+    37→    64→  '<\/script>' + TAIL;
+    38→    65→
+    39→    66→/* ————————————————— 2. TETRIS ————————————————— */
+    40→    67→const TETRIS =
+    41→    68→  HEAD + DARK +
+    42→    69→  '#c{background:#0f172a;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
+    43→    70→  '#over{font-size:15px;color:#f87171;min-height:20px}' +
+    44→    71→  '.keys{font-size:11px;color:#64748b;max-width:280px;text-align:center}' +
+    45→    72→  '</style></head><body>\n<h1>🧱 Tetris</h1>\n' +
+    46→    73→  '<div id="hud">Pont: <b id="sc">0</b> · Sorok: <b id="ln">0</b></div>\n' +
+    47→    74→  '<canvas id="c" width="240" height="480"></canvas>\n<div id="over"></div>\n' +
+    48→    75→  '<div><button onclick="reset()">↻ Új játék</button></div>\n' +
+    49→    76→  "<div class='keys'>← → mozgás · ↑ fordítás · ↓ gyorsítás · Szóköz: ejtés</div>\n" +
+    50→    77→  '<script>\n' +
+    51→    78→  "var C=document.getElementById('c'),x=C.getContext('2d'),W=10,H=20,S=24;\n" +
+    52→    79→  "var COLORS=['','#22d3ee','#facc15','#a855f7','#22c55e','#ef4444','#3b82f6','#f97316'];\n" +
+    53→    80→  'var SHAPES=[{m:[[1,1,1,1]],c:1},{m:[[1,1],[1,1]],c:2},{m:[[0,1,0],[1,1,1]],c:3},{m:[[0,1,1],[1,1,0]],c:4},{m:[[1,1,0],[0,1,1]],c:5},{m:[[1,0,0],[1,1,1]],c:6},{m:[[0,0,1],[1,1,1]],c:7}];\n' +
+    54→    81→  'var board,cur,cc,px,py,score,lines,over,dropT=0;\n' +
+    55→    82→  'function blank(){return Array.from({length:H},function(){return Array(W).fill(0)})}\n' +
+    56→    83→  'function rot(m){return m[0].map(function(_,i){return m.map(function(r){return r[i]}).reverse()})}\n' +
+    57→    84→  'function hit(p,ox,oy){for(var y=0;y<p.length;y++)for(var xx=0;xx<p[y].length;xx++){if(!p[y][xx])continue;var nx=ox+xx,ny=oy+y;if(nx<0||nx>=W||ny>=H)return true;if(ny>=0&&board[ny][nx])return true}return false}\n' +
+    58→    85→  'function spawn(){var s=SHAPES[(Math.random()*7)|0];cur=s.m.map(function(r){return r.slice()});cc=s.c;px=Math.floor((W-cur[0].length)/2);py=-1;if(hit(cur,px,py)){over=true;document.getElementById("over").textContent="Vége! Pont: "+score}}\n' +
+    59→    86→  'function merge(){cur.forEach(function(r,y){r.forEach(function(v,xx){if(v&&py+y>=0)board[py+y][px+xx]=cc})})}\n' +
+    60→    87→  'function clearLines(){var n=0;for(var y=H-1;y>=0;y--){if(board[y].every(function(v){return v})){board.splice(y,1);board.unshift(Array(W).fill(0));n++;y++}}if(n){lines+=n;score+=[0,100,300,500,800][n];hud()}}\n' +
+    61→    88→  'function hud(){document.getElementById("sc").textContent=score;document.getElementById("ln").textContent=lines}\n' +
+    62→    89→  'function reset(){board=blank();score=0;lines=0;over=false;document.getElementById("over").textContent="";spawn();hud()}\n' +
+    63→    90→  'function move(d){if(!over&&!hit(cur,px+d,py))px+=d}\n' +
+    64→    91→  'function drop(){if(over)return;if(!hit(cur,px,py+1)){py++}else{merge();clearLines();spawn()}}\n' +
+    65→    92→  'function hard(){if(over)return;while(!hit(cur,px,py+1))py++;drop()}\n' +
+    66→    93→  'function rotate(){if(over)return;var r=rot(cur);if(!hit(r,px,py))cur=r}\n' +
+    67→    94→  'function draw(){\n' +
+    68→    95→  "x.fillStyle='#0f172a';x.fillRect(0,0,C.width,C.height);\n" +
+    69→    96→  'for(var y=0;y<H;y++)for(var xx=0;xx<W;xx++){if(board[y][xx]){x.fillStyle=COLORS[board[y][xx]];x.fillRect(xx*S,y*S,S-1,S-1)}}\n' +
+    70→    97→  'cur.forEach(function(r,y){r.forEach(function(v,xx){if(v&&py+y>=0){x.fillStyle=COLORS[cc];x.fillRect((px+xx)*S,(py+y)*S,S-1,S-1)}})});\n' +
+    71→    98→  'if(over){x.fillStyle="rgba(0,0,0,.6)";x.fillRect(0,0,C.width,C.height)}\n' +
+    72→    99→  '}\n' +
+    73→   100→  'function loop(t){if(!over&&t-dropT>500){dropT=t;drop()}draw();requestAnimationFrame(loop)}\n' +
+    74→   101→  "addEventListener('keydown',function(e){var k=e.key;if(k.indexOf('Arrow')===0||k===' ')e.preventDefault();if(k==='ArrowLeft')move(-1);if(k==='ArrowRight')move(1);if(k==='ArrowDown')drop();if(k==='ArrowUp')rotate();if(k===' ')hard();});\n" +
+    75→   102→  'reset();requestAnimationFrame(loop);\n' +
+    76→   103→  '<\/script>' + TAIL;
+    77→   104→
+    78→   105→/* ————————————————— 3. BREAKOUT ————————————————— */
+    79→   106→const BREAKOUT =
+    80→   107→  HEAD + DARK +
+    81→   108→  '#c{background:#0f172a;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
+    82→   109→  '#over{font-size:15px;color:#fbbf24;min-height:20px}' +
+    83→   110→  '</style></head><body>\n<h1>🧨 Breakout</h1>\n' +
+    84→   111→  '<div id="hud">Pont: <b id="sc">0</b> · Élet: <b id="lv">3</b></div>\n' +
+    85→   112→  '<canvas id="c" width="480" height="360"></canvas>\n<div id="over"></div>\n' +
+    86→   113→  '<div><button onclick="reset()">↻ Új játék</button></div>\n' +
+    87→   114→  '<script>\n' +
+    88→   115→  "var C=document.getElementById('c'),x=C.getContext('2d');\n" +
+    89→   116→  'var pad,ball,bricks,score,lives,over,keys={};\n' +
+    90→   117→  'function reset(){pad={w:80,h:12,x:C.width/2-40};ball={x:C.width/2,y:C.height-40,vx:3.2,vy:-3.6,r:7};score=0;lives=3;over=false;bricks=[];var rows=5,cols=8,bw=C.width/cols;\n' +
+    91→   118→  'for(var r=0;r<rows;r++)for(var cc=0;cc<cols;cc++)bricks.push({x:cc*bw+2,y:r*22+30,w:bw-4,h:16,c:["#ef4444","#f97316","#eab308","#22c55e","#3b82f6"][r],alive:true});\n' +
+    92→   119→  'document.getElementById("over").textContent="";hud()}\n' +
+    93→   120→  'function hud(){document.getElementById("sc").textContent=score;document.getElementById("lv").textContent=lives}\n' +
+    94→   121→  'function loop(){\n' +
+    95→   122→  'if(!over){\n' +
+    96→   123→  "if(keys.ArrowLeft)pad.x-=6;if(keys.ArrowRight)pad.x+=6;pad.x=Math.max(0,Math.min(C.width-pad.w,pad.x));\n" +
+    97→   124→  'ball.x+=ball.vx;ball.y+=ball.vy;\n' +
+    98→   125→  'if(ball.x<ball.r||ball.x>C.width-ball.r)ball.vx*=-1;\n' +
+    99→   126→  'if(ball.y<ball.r)ball.vy=Math.abs(ball.vy);\n' +
+   100→   127→  'if(ball.y>C.height-24-ball.r&&ball.y<C.height-24&&ball.x>pad.x&&ball.x<pad.x+pad.w&&ball.vy>0){ball.vy=-Math.abs(ball.vy);ball.vx+=((ball.x-(pad.x+pad.w/2))/40)}\n' +
+   101→   128→  'if(ball.y>C.height){lives--;hud();if(lives<=0){over=true;document.getElementById("over").textContent="Vesztettél! Pont: "+score}else{ball.x=C.width/2;ball.y=C.height-40;ball.vx=3.2;ball.vy=-3.6}}\n' +
+   102→   129→  'bricks.forEach(function(b){if(!b.alive)return;if(ball.x>b.x-ball.r&&ball.x<b.x+b.w+ball.r&&ball.y>b.y-ball.r&&ball.y<b.y+b.h+ball.r){b.alive=false;ball.vy*=-1;score+=10;hud();if(bricks.every(function(q){return !q.alive})){over=true;document.getElementById("over").textContent="Nyertél! Minden tégla eltörött 🎉"}}});\n' +
+   103→   130→  '}\n' +
+   104→   131→  "x.fillStyle='#0f172a';x.fillRect(0,0,C.width,C.height);\n" +
+   105→   132→  'bricks.forEach(function(b){if(b.alive){x.fillStyle=b.c;x.fillRect(b.x,b.y,b.w,b.h)}});\n' +
+   106→   133→  "x.fillStyle='#22d3ee';x.fillRect(pad.x,C.height-24,pad.w,pad.h);\n" +
+   107→   134→  "x.fillStyle='#f8fafc';x.beginPath();x.arc(ball.x,ball.y,ball.r,0,7);x.fill();\n" +
+   108→   135→  'requestAnimationFrame(loop)}\n' +
+   109→   136→  "addEventListener('keydown',function(e){keys[e.key]=true});addEventListener('keyup',function(e){keys[e.key]=false});\n" +
+   110→   137→  "function ptr(e){var r=C.getBoundingClientRect();var cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;pad.x=Math.max(0,Math.min(C.width-pad.w,cx*C.width/r.width-pad.w/2))}\n" +
+   111→   138→  "C.addEventListener('mousemove',ptr);C.addEventListener('touchmove',function(e){e.preventDefault();ptr(e)},{passive:false});\n" +
+   112→   139→  'reset();requestAnimationFrame(loop);\n' +
+   113→   140→  '<\/script>' + TAIL;
+   114→   141→
+   115→   142→/* ————————————————— 4. AKNAKERESŐ ————————————————— */
+   116→   143→const MINES =
+   117→   144→  HEAD + DARK +
+   118→   145→  '#g{display:grid;grid-template-columns:repeat(9,34px);gap:3px}' +
+   119→   146→  '.cell{width:34px;height:34px;font-size:15px;background:#1e293b;border:1px solid #475569;border-radius:5px;color:#e2e8f0;padding:0}' +
+   120→   147→  '.cell.open{background:#0f172a;color:#93c5fd}' +
+   121→   148→  '.cell.boom{background:#7f1d1d}' +
+   122→   149→  '.flag{color:#fbbf24}' +
+   123→   150→  '</style></head><body>\n<h1>💣 Aknakereső</h1>\n' +
+   124→   151→  '<div id="hud">💣 <b id="mc">10</b> · Nyitva: <b id="oc">0</b>/71</div>\n' +
+   125→   152→  '<div id="g"></div><div id="over" style="min-height:20px;font-size:15px"></div>\n' +
+   126→   153→  '<div><button onclick="reset()">↻ Új játék</button> <small style="color:#64748b">jobb klikk vagy hosszú nyomás = zászló</small></div>\n' +
+   127→   154→  '<script>\n' +
+   128→   155→  "var W=9,H=9,M=10,cells,first,lp;\n" +
+   129→   156→  'function idx(a,b){return a*W+b}\n' +
+   130→   157→  'function neighbors(i){var a=(i/W)|0,b=i%W,out=[];for(var da=-1;da<=1;da++)for(var db=-1;db<=1;db++){if(!da&&!db)continue;var na=a+da,nb=b+db;if(na>=0&&na<H&&nb>=0&&nb<W)out.push(idx(na,nb))}return out}\n' +
+   131→   158→  'function reset(){cells=[];first=true;for(var i=0;i<W*H;i++)cells.push({mine:false,open:false,flag:false,n:0});document.getElementById("over").textContent="";hud();render()}\n' +
+   132→   159→  'function hud(){document.getElementById("mc").textContent=M-cells.filter(function(c){return c.flag}).length;document.getElementById("oc").textContent=cells.filter(function(c){return c.open}).length}\n' +
+   133→   160→  'function lay(safe){var placed=0;while(placed<M){var i=(Math.random()*W*H)|0;if(i===safe||cells[i].mine)continue;cells[i].mine=true;placed++}cells.forEach(function(c,i){c.n=neighbors(i).filter(function(j){return cells[j].mine}).length})}\n' +
+   134→   161→  'function open(i){var c=cells[i];if(c.open||c.flag)return;if(first){lay(i);first=false}c.open=true;if(c.mine){c.open=true;lose(i);return}if(c.n===0)neighbors(i).forEach(open);hud();check()}\n' +
+   135→   162→  'function lose(hit){cells.forEach(function(c){if(c.mine)c.open=true});cells[hit].boom=true;document.getElementById("over").textContent="💥 Aknára léptél — vége!"}\n' +
+   136→   163→  'function check(){var target=W*H-M;if(cells.filter(function(c){return c.open}).length>=target)document.getElementById("over").textContent="🎉 Megvan minden akna nélkül! Nyertél!"}\n' +
+   137→   164→  'function render(){var g=document.getElementById("g");g.innerHTML="";cells.forEach(function(c,i){var b=document.createElement("button");b.className="cell"+(c.open?" open":"")+(c.boom?" boom":"");\n' +
+   138→   165→  'if(c.open){b.textContent=c.mine?"💣":(c.n||"")}else if(c.flag){b.textContent="🚩";b.classList.add("flag")}\n' +
+   139→   166→  "b.onclick=function(){open(i);render()};\n" +
+   140→   167→  "b.oncontextmenu=function(e){e.preventDefault();toggleFlag(i);render()};\n" +
+   141→   168→  "b.ontouchstart=function(){lp=setTimeout(function(){toggleFlag(i);render()},450)};\n" +
+   142→   169→  "b.ontouchend=function(){clearTimeout(lp)};\n" +
+   143→   170→  "b.ontouchmove=function(){clearTimeout(lp)};\n" +
+   144→   171→  'g.appendChild(b)})}\n' +
+   145→   172→  'function toggleFlag(i){var c=cells[i];if(c.open)return;c.flag=!c.flag;hud()}\n' +
+   146→   173→  'reset();\n' +
+   147→   174→  '<\/script>' + TAIL;
+   148→   175→
+   149→   176→/* ————————————————— 5. 2048 ————————————————— */
+   150→   177→const G2048 =
+   151→   178→  HEAD + DARK +
+   152→   179→  '#g{display:grid;grid-template-columns:repeat(4,72px);gap:8px;background:#1e293b;padding:8px;border-radius:10px}' +
+   153→   180→  '.t{width:72px;height:72px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;background:#334155;color:#e2e8f0}' +
+   154→   181→  '.pad{display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center}' +
+   155→   182→  '</style></head><body>\n<h1>🔢 2048</h1>\n' +
+   156→   183→  '<div id="hud">Pont: <b id="sc">0</b></div>\n<div id="g"></div><div id="over" style="min-height:20px;font-size:15px"></div>\n' +
+   157→   184→  '<div class="pad"><span></span><button onclick="move(\'up\')">▲</button><span></span>' +
+   158→   185→  '<button onclick="move(\'left\')">◀</button><button onclick="reset()">↻</button><button onclick="move(\'right\')">▶</button>' +
+   159→   186→  '<span></span><button onclick="move(\'down\')">▼</button><span></span></div>\n' +
+   160→   187→  '<script>\n' +
+   161→   188→  'var g,score,over;\n' +
+   162→   189→  'function reset(){g=Array.from({length:4},function(){return Array(4).fill(0)});score=0;over=false;document.getElementById("over").textContent="";add();add();render()}\n' +
+   163→   190→  'function add(){var free=[];g.forEach(function(r,y){r.forEach(function(v,xx){if(!v)free.push([y,xx])})});if(!free.length)return;var p=free[(Math.random()*free.length)|0];g[p[0]][p[1]]=Math.random()<0.9?2:4}\n' +
+   164→   191→  'function slide(row){var a=row.filter(function(v){return v});for(var i=0;i<a.length-1;i++){if(a[i]===a[i+1]){a[i]*=2;score+=a[i];a.splice(i+1,1)}}while(a.length<4)a.push(0);return a}\n' +
+   165→   192→  'function transpose(m){return m[0].map(function(_,i){return m.map(function(r){return r[i]})})}\n' +
+   166→   193→  'function move(dir){\n' +
+   167→   194→  'if(over)return;var before=JSON.stringify(g);\n' +
+   168→   195→  'if(dir==="left")g=g.map(slide);\n' +
+   169→   196→  'if(dir==="right")g=g.map(function(r){return slide(r.slice().reverse()).reverse()});\n' +
+   170→   197→  'if(dir==="up"){g=transpose(g);g=g.map(slide);g=transpose(g)}\n' +
+   171→   198→  'if(dir==="down"){g=transpose(g);g=g.map(function(r){return slide(r.slice().reverse()).reverse()});g=transpose(g)}\n' +
+   172→   199→  'if(JSON.stringify(g)!==before){add();render();if(dead())over=true,document.getElementById("over").textContent="Nincs több lépés! Pont: "+score}\n' +
+   173→   200→  '}\n' +
+   174→   201→  'function dead(){\n' +
+   175→   202→  'for(var y=0;y<4;y++)for(var xx=0;xx<4;xx++){if(!g[y][xx])return false;if(xx<3&&g[y][xx]===g[y][xx+1])return false;if(y<3&&g[y][xx]===g[y+1][xx])return false}return true}\n' +
+   176→   203→  'var COLS={2:"#64748b",4:"#475569",8:"#f59e0b",16:"#f97316",32:"#ef4444",64:"#dc2626",128:"#22c55e",256:"#16a34a",512:"#3b82f6",1024:"#8b5cf6",2048:"#a855f7"};\n' +
+   177→   204→  'function render(){document.getElementById("sc").textContent=score;var el=document.getElementById("g");el.innerHTML="";g.forEach(function(r){r.forEach(function(v){var d=document.createElement("div");d.className="t";if(v){d.textContent=v;d.style.background=COLS[v]||"#a855f7"}el.appendChild(d)})})}\n' +
+   178→   205→  "addEventListener('keydown',function(e){var m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',a:'left',d:'right',w:'up',s:'down'}[e.key];if(m){e.preventDefault();move(m)}});\n" +
+   179→   206→  'reset();\n' +
+   180→   207→  '<\/script>' + TAIL;
+   181→   208→
+   182→   209→/* ————————————————— 6. AMŐBA ————————————————— */
+   183→   210→const TTT =
+   184→   211→  HEAD + DARK +
+   185→   212→  '#g{display:grid;grid-template-columns:repeat(3,84px);gap:6px}' +
+   186→   213→  '.cell{width:84px;height:84px;font-size:38px;background:#1e293b;border:1px solid #475569;border-radius:10px;color:#e2e8f0}' +
+   187→   214→  '.cell.x{color:#4ade80}.cell.o{color:#f87171}' +
+   188→   215→  '</style></head><body>\n<h1>❌⭕ Amőba</h1>\n' +
+   189→   216→  '<div id="hud">Te (X): <b id="sx">0</b> · Gép (O): <b id="so">0</b> · Döntetlen: <b id="sd">0</b></div>\n' +
+   190→   217→  '<div id="g"></div><div id="st" style="min-height:22px;font-size:15px"></div>\n' +
+   191→   218→  '<div><button onclick="round()">↻ Új kör</button></div>\n' +
+   192→   219→  '<script>\n' +
+   193→   220→  'var b,WINS=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]],sx=0,so=0,sd=0,ended;\n' +
+   194→   221→  'function round(){b=Array(9).fill("");ended=false;document.getElementById("st").textContent="Te vagy X — kattints!";render()}\n' +
+   195→   222→  'function winner(bb){for(var i=0;i<WINS.length;i++){var w=WINS[i];if(bb[w[0]]&&bb[w[0]]===bb[w[1]]&&bb[w[1]]===bb[w[2]])return bb[w[0]]}return bb.every(function(v){return v})?"D":" null"}\n' +
+   196→   223→  'function finish(w){ended=true;if(w==="X"){sx++;document.getElementById("st").textContent="🎉 Nyertél!"}else if(w==="O"){so++;document.getElementById("st").textContent="🤖 A gép nyert!"}else{sd++;document.getElementById("st").textContent="🤝 Döntetlen"}document.getElementById("sx").textContent=sx;document.getElementById("so").textContent=so;document.getElementById("sd").textContent=sd}\n' +
+   197→   224→  'function ai(){\n' +
+   198→   225→  'function tryWin(me){for(var i=0;i<9;i++){if(b[i])continue;b[i]=me;var w=winner(b)===me;b[i]="";if(w)return i}return -1}\n' +
+   199→   226→  'var i=tryWin("O");if(i<0)i=tryWin("X");\n' +
+   200→   227→  'if(i<0&&!b[4])i=4;\n' +
+   201→   228→  'if(i<0){var cs=[0,2,6,8].filter(function(j){return !b[j]});if(cs.length)i=cs[(Math.random()*cs.length)|0]}\n' +
+   202→   229→  'if(i<0){var fs=b.map(function(v,j){return v?-1:j}).filter(function(j){return j>=0});i=fs[(Math.random()*fs.length)|0]}\n' +
+   203→   230→  'b[i]="O";render();var w=winner(b);if(w!==" null"&&w!=="")finish(w);\n' +
+   204→   231→  '}\n' +
+   205→   232→  'function play(i){if(ended||b[i])return;b[i]="X";render();var w=winner(b);if(w!==" null"&&w!==""){finish(w);return}setTimeout(ai,350)}\n' +
+   206→   233→  'function render(){var g=document.getElementById("g");g.innerHTML="";b.forEach(function(v,i){var d=document.createElement("button");d.className="cell "+(v?v==="X"?"x":"o":"");d.textContent=v;d.onclick=function(){play(i)};g.appendChild(d)})}\n' +
+   207→   234→  'round();\n' +
+   208→   235→  '<\/script>' + TAIL;
+   209→   236→
+   210→   237→/* ————————————————— 7. MEMÓRIAKÁRTYA ————————————————— */
+   211→   238→const MEMORY =
+   212→   239→  HEAD + DARK +
+   213→   240→  '#g{display:grid;grid-template-columns:repeat(4,72px);gap:8px}' +
+   214→   241→  '.card{width:72px;height:72px;font-size:34px;background:#1e293b;border:1px solid #475569;border-radius:10px;transition:transform .15s}' +
+   215→   242→  '.card.up{background:#334155;transform:scale(1.05)}' +
+   216→   243→  '.card.ok{background:#064e3b;border-color:#22c55e}' +
+   217→   244→  '</style></head><body>\n<h1>🃏 Memóriakártya</h1>\n' +
+   218→   245→  '<div id="hud">Lépések: <b id="mv">0</b> · Párok: <b id="pk">0</b>/8</div>\n' +
+   219→   246→  '<div id="g"></div><div id="st" style="min-height:22px;font-size:15px"></div>\n' +
+   220→   247→  '<div><button onclick="reset()">↻ Új játék</button></div>\n' +
+   221→   248→  '<script>\n' +
+   222→   249→  'var EMO=["🦊","🐼","🦁","🐸","🦉","🐺","🦄","🐙"],cards,open=[],lock,moves,pairs;\n' +
+   223→   250→  'function reset(){cards=EMO.concat(EMO).sort(function(){return Math.random()-0.5}).map(function(e){return {e:e,up:false,ok:false}});open=[];lock=false;moves=0;pairs=0;document.getElementById("st").textContent="";hud();render()}\n' +
+   224→   251→  'function hud(){document.getElementById("mv").textContent=moves;document.getElementById("pk").textContent=pairs}\n' +
+   225→   252→  'function flip(i){\n' +
+   226→   253→  'var c=cards[i];if(lock||c.up||c.ok)return;c.up=true;open.push(i);render();\n' +
+   227→   254→  'if(open.length===2){moves++;hud();lock=true;\n' +
+   228→   255→  'var a=cards[open[0]],b2=cards[open[1]];\n' +
+   229→   256→  'if(a.e===b2.e){a.ok=b2.ok=true;pairs++;open=[];lock=false;hud();if(pairs===8)document.getElementById("st").textContent="🎉 Minden pár megvan! Lépések: "+moves;render()}\n' +
+   230→   257→  'else{setTimeout(function(){a.up=false;b2.up=false;open=[];lock=false;render()},700)}\n' +
+   231→   258→  '}\n' +
+   232→   259→  '}\n' +
+   233→   260→  'function render(){var g=document.getElementById("g");g.innerHTML="";cards.forEach(function(c,i){var d=document.createElement("button");d.className="card"+(c.up?" up":"")+(c.ok?" ok":"");d.textContent=c.up||c.ok?c.e:"❓";d.onclick=function(){flip(i)};g.appendChild(d)})}\n' +
+   234→   261→  'reset();\n' +
+   235→   262→  '<\/script>' + TAIL;
+   236→   263→
+   237→   264→/* ————————————————— 8. FLAPPY ————————————————— */
+   238→   265→const FLAPPY =
+   239→   266→  HEAD + DARK +
+   240→   267→  '#c{background:#0c1a2e;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
+   241→   268→  '#over{font-size:15px;color:#f87171;min-height:20px}' +
+   242→   269→  '</style></head><body>\n<h1>🐤 Flappy</h1>\n' +
+   243→   270→  '<div id="hud">Pont: <b id="sc">0</b> · Rekord: <b id="hi">0</b></div>\n' +
+   244→   271→  '<canvas id="c" width="360" height="520"></canvas>\n<div id="over"></div>\n' +
+   245→   272→  '<div><button onclick="reset()">↻ Új játék</button> <small style="color:#64748b">kattints / koppints a repüléshez</small></div>\n' +
+   246→   273→  '<script>\n' +
+   247→   274→  "var C=document.getElementById('c'),x=C.getContext('2d'),bird,pipes,score,hi=0,over,frame;\n" +
+   248→   275→  'function reset(){bird={y:240,vy:0};pipes=[];score=0;over=false;frame=0;document.getElementById("over").textContent="";hud()}\n' +
+   249→   276→  'function hud(){document.getElementById("sc").textContent=score;if(score>hi){hi=score;document.getElementById("hi").textContent=hi}}\n' +
+   250→   277→  'function flap(){if(over){reset();return}bird.vy=-7.2}\n' +
+   251→   278→  'function loop(){\n' +
+   252→   279→  'if(!over){frame++;bird.vy+=0.42;bird.y+=bird.vy;\n' +
+   253→   280→  'if(frame%95===0)pipes.push({x:C.width,g:70+Math.random()*220,passed:false});\n' +
+   254→   281→  'pipes.forEach(function(p){p.x-=2.6});pipes=pipes.filter(function(p){return p.x>-60});\n' +
+   255→   282→  'pipes.forEach(function(p){if(!p.passed&&p.x+52<64){p.passed=true;score++;hud()}});\n' +
+   256→   283→  'var hitG=bird.y+13>470||bird.y-13<0;\n' +
+   257→   284→  'var hitP=pipes.some(function(p){return 80+11>p.x&&80-11<p.x+52&&(bird.y-10<p.g||bird.y+10>p.g+130)});\n' +
+   258→   285→  'if(hitG||hitP){over=true;document.getElementById("over").textContent="💥 Vége! Pont: "+score}}\n' +
+   259→   286→  "x.fillStyle='#0c1a2e';x.fillRect(0,0,C.width,C.height);\n" +
+   260→   287→  "x.fillStyle='#16a34a';pipes.forEach(function(p){x.fillRect(p.x,0,52,p.g);x.fillRect(p.x,p.g+130,52,C.height-p.g-130)});\n" +
+   261→   288→  "x.fillStyle='#334155';x.fillRect(0,470,C.width,C.height-470);\n" +
+   262→   289→  'drawBird(80,bird.y);\n' +
+   263→   290→  'requestAnimationFrame(loop)}\n' +
+   264→   291→  // Rajzolt csirke: JOBBRA néz (a csövek felé), csapkodó szárnnyal — emoji helyett, így sosem áll hátrafelé
+   265→   292→  'function drawBird(bx,by){\n' +
+   266→   293→  "var wing=over?0.15:(bird.vy<0?-0.7:Math.sin(frame/5)*0.35+0.15);\n" +
+   267→   294→  "x.fillStyle='#facc15';x.beginPath();x.arc(bx,by,14,0,7);x.fill();\n" +
+   268→   295→  "x.fillStyle='#eab308';x.beginPath();x.ellipse(bx-5,by+4+wing*3,9,5,wing,0,7);x.fill();\n" +
+   269→   296→  "x.fillStyle='#fff';x.beginPath();x.arc(bx+6,by-5,4.5,0,7);x.fill();\n" +
+   270→   297→  "x.fillStyle='#111827';x.beginPath();x.arc(bx+7.5,by-5,2,0,7);x.fill();\n" +
+   271→   298→  "x.fillStyle='#f97316';x.beginPath();x.moveTo(bx+11,by-3);x.lineTo(bx+22,by+1);x.lineTo(bx+11,by+5);x.closePath();x.fill();\n" +
+   272→   299→  '}\n' +
+   273→   300→  "C.addEventListener('mousedown',flap);C.addEventListener('touchstart',function(e){e.preventDefault();flap()},{passive:false});\n" +
+   274→   301→  "addEventListener('keydown',function(e){if(e.key===' '){e.preventDefault();flap()}});\n" +
+   275→   302→  'reset();requestAnimationFrame(loop);\n' +
+   276→   303→  '<\/script>' + TAIL;
+   277→   304→
+   278→   305→/* ————————————————— 9. PLATFORMER ————————————————— */
+   279→   306→const PLAT =
+   280→   307→  HEAD + DARK +
+   281→   308→  '#c{background:#0e1a12;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
+   282→   309→  '.pad{display:flex;gap:8px}' +
+   283→   310→  '</style></head><body>\n<h1>🏃 Ugrálós kaland</h1>\n' +
+   284→   311→  '<div id="hud">Érmék: <b id="sc">0</b>/5</div>\n' +
+   285→   312→  '<canvas id="c" width="640" height="360"></canvas>\n<div id="st" style="min-height:20px;font-size:15px;color:#4ade80"></div>\n' +
+   286→   313→  "<div class='pad'><button onclick='key(\"L\",1)' ontouchstart='key(\"L\",1)' ontouchend='key(\"L\",0)'>◀</button>" +
+   287→   314→  "<button onclick='key(\"J\",1)'>⤒ ugrás</button><button onclick='key(\"R\",1)' ontouchstart='key(\"R\",1)' ontouchend='key(\"R\",0)'>▶</button></div>\n" +
+   288→   315→  '<script>\n' +
+   289→   316→  "var C=document.getElementById('c'),x=C.getContext('2d');\n" +
+   290→   317→  'var p,vx,vy,coins,got,won,keys={};\n' +
+   291→   318→  'var PLATS=[{x:0,y:320,w:640,h:40},{x:90,y:250,w:130,h:14},{x:290,y:210,w:120,h:14},{x:480,y:260,w:130,h:14},{x:380,y:120,w:110,h:14}];\n' +
+   292→   319→  'var COINS=[{x:140,y:222},{x:340,y:182},{x:530,y:232},{x:425,y:92},{x:600,y:60}];\n' +
+   293→   320→  'function reset(){p={x:20,y:280,w:24,h:32,on:false};vx=0;vy=0;got=0;won=false;coins=COINS.map(function(c){return {x:c.x,y:c.y,ok:false}});document.getElementById("st").textContent="";hud()}\n' +
+   294→   321→  'function hud(){document.getElementById("sc").textContent=got}\n' +
+   295→   322→  'function key(k,v){keys[k]=v}\n' +
+   296→   323→  'function loop(){\n' +
+   297→   324→  'if(!won){\n' +
+   298→   325→  'if(keys.L)vx=Math.max(-4,vx-0.6);else if(keys.R)vx=Math.min(4,vx+0.6);else vx*=0.8;\n' +
+   299→   326→  'vy=Math.min(12,vy+0.55);if(keys.J&&p.on){vy=-10.5;p.on=false}\n' +
+   300→   327→  'p.x=Math.max(0,Math.min(C.width-p.w,p.x+vx));p.y+=vy;p.on=false;\n' +
+   301→   328→  'PLATS.forEach(function(t){if(p.x+p.w>t.x&&p.x<t.x+t.w&&p.y+p.h>t.y&&p.y+p.h<t.y+t.h+Math.max(8,vy)){if(vy>=0){p.y=t.y-p.h;vy=0;p.on=true}}});\n' +
+   302→   329→  'coins.forEach(function(c){if(!c.ok&&Math.abs(p.x+12-c.x)<20&&Math.abs(p.y+16-c.y)<24){c.ok=true;got++;hud();if(got===5)won=true,document.getElementById("st").textContent="🎉 Minden ér megvan — teljesítve!"}});\n' +
+   303→   330→  '}\n' +
+   304→   331→  "x.fillStyle='#0e1a12';x.fillRect(0,0,C.width,C.height);\n" +
+   305→   332→  "x.fillStyle='#334155';PLATS.forEach(function(t){x.fillRect(t.x,t.y,t.w,t.h)});\n" +
+   306→   333→  "x.fillStyle='#fbbf24';coins.forEach(function(c){if(!c.ok){x.beginPath();x.arc(c.x,c.y,9,0,7);x.fill()}});\n" +
+   307→   334→  "x.fillStyle='#22c55e';x.fillRect(620,290,12,30);\n" +
+   308→   335→  "x.fillStyle='#4ade80';x.fillRect(p.x,p.y,p.w,p.h);\n" +
+   309→   336→  'requestAnimationFrame(loop)}\n' +
+   310→   337→  "addEventListener('keydown',function(e){if(e.key==='ArrowLeft')keys.L=true;if(e.key==='ArrowRight')keys.R=true;if(e.key==='ArrowUp'||e.key===' ')keys.J=true});\n" +
+   311→   338→  "addEventListener('keyup',function(e){if(e.key==='ArrowLeft')keys.L=false;if(e.key==='ArrowRight')keys.R=false;if(e.key==='ArrowUp'||e.key===' ')keys.J=false});\n" +
+   312→   339→  'reset();requestAnimationFrame(loop);\n' +
+   313→   340→  '<\/script>' + TAIL;
+   314→   341→
+   315→   342→/* ————————————————— 10. ASZTEROIDA-LÖVŐ —————————————————
+   316→   343→ * Valódi aszteroida-lövő: a hajó FELFELÉ néz (rajzolt rakéta, orr fent), a
+   317→   344→ * lövedékek az orrból indulnak, a hulló köveket lődd szét — nagy aszteroida
+   318→   345→ * kettéhasad. Vesztés csak akkor van, ha kő találja el a hajót. */
+   319→   346→const SHOOTER =
+   320→   347→  HEAD + DARK +
+   321→   348→  '#c{background:#050510;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
+   322→   349→  '</style></head><body>\n<h1>☄️ Aszteroida-lövő</h1>\n' +
+   323→   350→  '<div id="hud">Pont: <b id="sc">0</b> · Élet: <b id="lv">3</b> · Hullám: <b id="wv">1</b></div>\n' +
+   324→   351→  '<canvas id="c" width="480" height="560"></canvas>\n' +
+   325→   352→  '<div id="st" style="min-height:20px;font-size:14px;color:#f87171"></div>\n' +
+   326→   353→  '<div><button onclick="reset()">↻ Új játék</button> <small style="color:#64748b">← → vagy húzd az ujjad — a hajó magától lő</small></div>\n' +
+   327→   354→  '<script>\n' +
+   328→   355→  "var C=document.getElementById('c'),x=C.getContext('2d');\n" +
+   329→   356→  'var ship,bul,ast,frame,score,lives,wave,over,spawnT,inv;\n' +
+   330→   357→  'function reset(){ship={x:C.width/2};bul=[];ast=[];score=0;lives=3;wave=1;over=false;frame=0;spawnT=40;inv=0;document.getElementById("st").textContent="";hud()}\n' +
+   331→   358→  'function hud(){document.getElementById("sc").textContent=score;document.getElementById("lv").textContent=lives;document.getElementById("wv").textContent=wave}\n' +
+   332→   359→  // aszteroida: egyenetlen sokszög, 3 méret (nagy→közepes→kicsi)
+   333→   360→  'function mkAst(size,ax,ay){var r=size===3?30:size===2?20:12;var pts=[];for(var i=0;i<8;i++)pts.push(0.72+Math.random()*0.5);\n' +
+   334→   361→  'return {x:ax!==undefined?ax:20+r+Math.random()*(C.width-40-2*r),y:ay!==undefined?ay:-40,size:size,r:r,pts:pts,rot:Math.random()*7,vr:(Math.random()-0.5)*0.05,vy:0.9+Math.random()*0.7+wave*0.18,vx:(Math.random()-0.5)*0.8}}\n' +
+   335→   362→  'function fire(){if(frame%12===0)bul.push({x:ship.x,y:472})}\n' +
+   336→   363→  'function loop(){\n' +
+   337→   364→  'frame++;\n' +
+   338→   365→  'if(!over){\n' +
+   339→   366→  'if(inv>0)inv--;\n' +
+   340→   367→  'fire();\n' +
+   341→   368→  'spawnT--;\n' +
+   342→   369→  'if(spawnT<=0){ast.push(mkAst(Math.random()<0.75?3:2));spawnT=Math.max(28,90-wave*9)}\n' +
+   343→   370→  'bul.forEach(function(b){b.y-=8.5});bul=bul.filter(function(b){return b.y>-12});\n' +
+   344→   371→  'ast.forEach(function(a){a.y+=a.vy;a.x+=a.vx;a.rot+=a.vr;if(a.x<a.r)a.vx=Math.abs(a.vx);if(a.x>C.width-a.r)a.vx=-Math.abs(a.vx)});\n' +
+   345→   372→  // lövedék-találat: nagy → 2 közepes, közepes → 2 kicsi, kicsi → eltűnik
+   346→   373→  'for(var ai=ast.length-1;ai>=0;ai--){var a=ast[ai],hit=false;\n' +
+   347→   374→  'for(var bi=bul.length-1;bi>=0;bi--){var b=bul[bi];if(Math.abs(b.x-a.x)<a.r+4&&Math.abs(b.y-a.y)<a.r+6){bul.splice(bi,1);hit=true;break}}\n' +
+   348→   375→  'if(hit){if(a.size>1){ast.push(mkAst(a.size-1,a.x-a.r*0.6,a.y));ast.push(mkAst(a.size-1,a.x+a.r*0.6,a.y))}score+=a.size*10;ast.splice(ai,1);hud()}}\n' +
+   349→   376→  // a lehullott aszteroida nem büntet — csak elúszik; VESZTÉS csak ütközéskor van
+   350→   377→  'ast=ast.filter(function(a){return a.y<C.height+70});\n' +
+   351→   378→  // hajó-ütközés (rövid sebezhetetlenség után újra)
+   352→   379→  'if(inv===0)for(var si=ast.length-1;si>=0;si--){var a2=ast[si];\n' +
+   353→   380→  'if(a2.y+a2.r>462&&a2.y<524&&Math.abs(a2.x-ship.x)<a2.r+11){ast.splice(si,1);lives--;inv=80;hud();\n' +
+   354→   381→  'if(lives<=0){over=true;document.getElementById("st").textContent="💥 Az aszteroida eltalálta a hajót — vége! Pont: "+score}\n' +
+   355→   382→  'break}}\n' +
+   356→   383→  'if(!over&&frame%420===0){wave++;hud()}\n' +
+   357→   384→  '}\n' +
+   358→   385→  "x.fillStyle='#050510';x.fillRect(0,0,C.width,C.height);\n" +
+   359→   386→  "x.fillStyle='#8ea2ff';for(var s2=0;s2<24;s2++){x.fillRect((s2*197)%C.width,(s2*131)%C.height,2,2)}\n" +
+   360→   387→  'ast.forEach(function(a){x.save();x.translate(a.x,a.y);x.rotate(a.rot);\n' +
+   361→   388→  "x.fillStyle='#8a7f70';x.beginPath();\n" +
+   362→   389→  'for(var i=0;i<8;i++){var an=i/8*Math.PI*2,rr=a.r*a.pts[i];var px2=Math.cos(an)*rr,py2=Math.sin(an)*rr;if(i)x.lineTo(px2,py2);else x.moveTo(px2,py2)}\n' +
+   363→   390→  "x.closePath();x.fill();x.strokeStyle='#57534e';x.stroke();x.restore()});\n" +
+   364→   391→  "x.fillStyle='#fbbf24';bul.forEach(function(b){x.fillRect(b.x-2,b.y-9,4,12)});\n" +
+   365→   392→  // hajó: FELFELÉ néző rakéta — az orr a lövedékek irányába mutat; sebezhetetlenség alatt villog
+   366→   393→  'if(!(inv>0&&(frame>>2)%2===0)){var sx=ship.x;\n' +
+   367→   394→  "x.fillStyle='#22d3ee';x.beginPath();x.moveTo(sx,472);x.lineTo(sx-15,514);x.lineTo(sx-15,502);x.lineTo(sx-6,496);x.lineTo(sx+6,496);x.lineTo(sx+15,502);x.lineTo(sx+15,514);x.closePath();x.fill();\n" +
+   368→   395→  "x.fillStyle='#0e7490';x.fillRect(sx-4,494,8,12);\n" +
+   369→   396→  "x.fillStyle='#f97316';x.beginPath();x.moveTo(sx-5,514);x.lineTo(sx,522+Math.sin(frame/3)*3);x.lineTo(sx+5,514);x.closePath();x.fill();\n" +
+   370→   397→  '}\n' +
+   371→   398→  'requestAnimationFrame(loop)}\n' +
+   372→   399→  "addEventListener('keydown',function(e){if(e.key.indexOf('Arrow')===0||e.key===' ')e.preventDefault();\n" +
+   373→   400→  'if(e.key===\'ArrowLeft\')ship.x-=22;if(e.key===\'ArrowRight\')ship.x+=22;ship.x=Math.max(16,Math.min(C.width-16,ship.x))});\n' +
+   374→   401→  "function tptr(e){var r=C.getBoundingClientRect();var cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;ship.x=Math.max(16,Math.min(C.width-16,cx*C.width/r.width))}\n" +
+   375→   402→  "C.addEventListener('mousemove',tptr);C.addEventListener('touchmove',function(e){e.preventDefault();tptr(e)},{passive:false});\n" +
+   376→   403→  'reset();requestAnimationFrame(loop);\n' +
+   377→   404→  '<\/script>' + TAIL;
+   378→   405→
+   379→   406→/* ————————————————— 11. PONG ————————————————— */
+   380→   407→const PONG =
+   381→   408→  HEAD + DARK +
+   382→   409→  '#c{background:#0a0f1e;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
+   383→   410→  '</style></head><body>\n<h1>🏓 Ping-pong</h1>\n' +
+   384→   411→  '<div id="hud">Te: <b id="s1">0</b> · Gép: <b id="s2">0</b> (5-ig)</div>\n' +
+   385→   412→  '<canvas id="c" width="560" height="360"></canvas>\n<div id="st" style="min-height:20px;font-size:15px"></div>\n' +
+   386→   413→  '<div><button onclick="reset()">↻ Új játék</button> <small style="color:#64748b">egér / érintés / W-S</small></div>\n' +
+   387→   414→  '<script>\n' +
+   388→   415→  "var C=document.getElementById('c'),x=C.getContext('2d');\n" +
+   389→   416→  'var p1,p2,ball,s1,s2,over;\n' +
+   390→   417→  'function reset(){p1=150;p2=150;s1=0;s2=0;over=false;serve(1);document.getElementById("st").textContent="";hud()}\n' +
+   391→   418→  'function hud(){document.getElementById("s1").textContent=s1;document.getElementById("s2").textContent=s2}\n' +
+   392→   419→  'function serve(d){ball={x:C.width/2,y:C.height/2,vx:4.6*d,vy:(Math.random()*4-2)}}\n' +
+   393→   420→  'function loop(){\n' +
+   394→   421→  'if(!over){\n' +
+   395→   422→  'ball.x+=ball.vx;ball.y+=ball.vy;\n' +
+   396→   423→  'if(ball.y<8||ball.y>C.height-8)ball.vy*=-1;\n' +
+   397→   424→  'if(ball.x<26&&ball.y>p1-40&&ball.y<p1+40&&ball.vx<0){ball.vx=Math.abs(ball.vx)+0.3;ball.vy+=(ball.y-p1)/18}\n' +
+   398→   425→  'if(ball.x>C.width-26&&ball.y>p2-40&&ball.y<p2+40&&ball.vx>0){ball.vx=-(Math.abs(ball.vx)+0.3);ball.vy+=(ball.y-p2)/18}\n' +
+   399→   426→  'p2+=Math.max(-4.2,Math.min(4.2,(ball.y-p2)*0.09));p2=Math.max(40,Math.min(C.height-40,p2));\n' +
+   400→   427→  'if(ball.x<0){s2++;hud();if(s2>=5){over=true;document.getElementById("st").textContent="🤖 A gép nyert — ↻ újrakezdés"}else serve(1)}\n' +
+   401→
+   402→[showing lines 28-427 of 754; use offset=428 with limit to continue reading]
