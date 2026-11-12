@@ -23,6 +23,7 @@ import {
 } from './github';
 import { PLATFORMS } from './integrations';
 import type { GameTemplate } from './game-templates';
+import { upgradeProjectCode } from './template-upgrade';
 import {
   loadActiveId,
   loadDynModels,
@@ -236,6 +237,28 @@ function migrate(p: Project): Project {
   return p;
 }
 
+/** Régi sablonverzióból (szerkesztetlenül) készült projektek kódjának frissítése.
+ * Csak akkor írja felül, ha a kód PONTOSAN egy régi sablonverzió — a kézzel/AI-val
+ * módosított projektekhez nem nyúl. Visszaadja a frissített projektek neveit. */
+function autoUpgradeTemplates(projects: Project[]): string[] {
+  const names: string[] = [];
+  projects.forEach((p) => {
+    let hit = false;
+    p.files.forEach((f) => {
+      const fresh = upgradeProjectCode(f.code);
+      if (fresh && fresh !== f.code) {
+        f.code = fresh;
+        hit = true;
+      }
+    });
+    if (hit) {
+      p.updated = Date.now();
+      names.push(p.name);
+    }
+  });
+  return names;
+}
+
 export const useStudio = create<StudioState>((set, get) => ({
   ready: false,
   view: 'code',
@@ -265,6 +288,12 @@ export const useStudio = create<StudioState>((set, get) => ({
       const demo = newProjectObj('Demó: kattintós számláló', 'html');
       projects = [demo];
       activeId = demo.id;
+    }
+    // régi sablonból (szerkesztetlenül) készült projektek kódjának frissítése
+    const fixed = autoUpgradeTemplates(projects);
+    if (fixed.length) {
+      toast.info('Régi sablonból készült projekt automatikusan frissítve: ' + fixed.join(', '));
+      saveProjects(projects);
     }
     if (!projects.find((p) => p.id === activeId)) activeId = projects[0].id;
     saveJSON(LS.seeded, true);

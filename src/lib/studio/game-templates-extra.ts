@@ -958,6 +958,8 @@ const SORSOLO =
 
 /* ————————————————— Sablon-gyűjtemény (2. csomag) ————————————————— */
 
+import { GAME_TEMPLATES_5 } from './game-templates-extra4';
+
 export const EXTRA_TEMPLATES: GameTemplate[] = [
   { id: 'vakond', name: 'Üsd a vakondot', emoji: '🐹', desc: '30 másodperces reflexjáték: pukkanasd meg a felbukkanó vakondot, mielőtt elbújik.', kind: 'jatek', lang: 'html', code: VAKOND },
   { id: 'futo', name: 'Dinó-futó', emoji: '🦖', desc: 'Futós ugrálós játék: ugorj a kaktuszok fölött, gyorsulva — rajzolt futóval, rekordkövetéssel.', kind: 'jatek', lang: 'html', code: FUTO },
@@ -989,6 +991,8 @@ export const EXTRA_TEMPLATES: GameTemplate[] = [
   ...GAME_TEMPLATES_3,
   // 4. csomag: médiás és fájlkezelő appok (Android PWA, zeneszerkesztő, videó, kép, TC-klón)
   ...GAME_TEMPLATES_4,
+  // 5. csomag: játék-környezet (főmenü beállításokkal, töltőképek csomagja)
+  ...GAME_TEMPLATES_5,
 ];
 
 
