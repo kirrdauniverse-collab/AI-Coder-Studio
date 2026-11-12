@@ -5,7 +5,7 @@
  * ZIP/EXE-export. A sablonok ÉS a saját projektek EGYSÉGES KIS CSEMPÉN
  * jelennek meg: sorok száma, nyelv, ZIP + „projektbe" ikonok. */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useStudio } from '@/lib/studio/store';
 import { LANGS } from '@/lib/studio/constants';
 import { GAME_TEMPLATES } from '@/lib/studio/game-templates';
@@ -25,8 +25,12 @@ import {
   FolderOpen,
   Search,
   Gamepad2,
+  History,
+  Upload,
+  Camera,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 // Csempékre írt össz-sor: minden fájl sorainak összege
 function totalLines(p: Project): number {
@@ -40,6 +44,9 @@ export default function ProjectsView() {
   const deleteProject = useStudio((s) => s.deleteProject);
   const renameProject = useStudio((s) => s.renameProject);
   const switchTo = useStudio((s) => s.switchTo);
+  const snapProject = useStudio((s) => s.snapProject);
+  const restoreSnapshot = useStudio((s) => s.restoreSnapshot);
+  const importZipFile = useStudio((s) => s.importZipFile);
 
   const [name, setName] = useState('');
   const [lang, setLang] = useState<LangKey>('html');
@@ -48,6 +55,10 @@ export default function ProjectsView() {
   const [tQuery, setTQuery] = useState('');
   const [tKind, setTKind] = useState<'mind' | 'jatek' | 'app'>('mind');
   const newFromTemplate = useStudio((s) => s.newFromTemplate);
+  // pillanatkép-előzmények ablak: melyik projekthez nyitva (null = zárva)
+  const [histFor, setHistFor] = useState<string | null>(null);
+  const zipInputRef = useRef<HTMLInputElement>(null);
+  const histProject = histFor ? projects.find((p) => p.id === histFor) : null;
 
   const tHit = GAME_TEMPLATES.filter(
     (t) =>
@@ -118,6 +129,28 @@ export default function ProjectsView() {
           <Badge variant="secondary" className="bg-zinc-800 text-zinc-300">
             kattints a csempére — betöltődik a stúdióba
           </Badge>
+          <div className="flex-1" />
+          <input
+            ref={zipInputRef}
+            type="file"
+            accept=".zip"
+            className="hidden"
+            aria-label="ZIP fájl kiválasztása importáláshoz"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = ''; // ugyanaz a fájl újra kiválasztható legyen
+              if (f) importZipFile(f);
+            }}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 text-[11.5px] border-emerald-700/60 text-emerald-300 hover:bg-emerald-500/10"
+            title="Kódstúdió-s vagy sima szöveges ZIP importálása új projektként"
+            onClick={() => zipInputRef.current?.click()}
+          >
+            <Upload className="size-3.5 mr-1" /> ZIP importálása
+          </Button>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2">
           {projects.map((p) => {
@@ -238,6 +271,16 @@ export default function ProjectsView() {
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="size-6 text-zinc-400 hover:text-amber-300"
+                    title="Előzmények — pillanatképek listája és visszaállítás"
+                    aria-label="Előzmények"
+                    onClick={() => setHistFor(p.id)}
+                  >
+                    <History className="size-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     className="size-6 text-zinc-400 hover:text-rose-300"
                     title="Törlés"
                     aria-label="Törlés"
@@ -319,6 +362,76 @@ export default function ProjectsView() {
           )}
         </div>
       </div>
+
+      {/* ————— Pillanatkép-előzmények (visszaállítás) ————— */}
+      <Dialog open={!!histProject} onOpenChange={(o) => !o && setHistFor(null)}>
+        <DialogContent className="bg-zinc-950 border-zinc-800 max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-zinc-100 flex items-center gap-2 text-[15px]">
+              <History className="size-4 text-amber-400" />
+              Előzmények{histProject ? ': ' + histProject.name : ''}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="text-[11.5px] text-zinc-400 mb-2">
+            Minden AI-beillesztés előtt automatikusan pillanatkép készül (max 10). Visszaállítás előtt a mostani
+            állapot is mentődik — a visszaállítás visszavonható.
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-[11.5px] border-amber-700/60 text-amber-300 hover:bg-amber-500/10 mb-2"
+            onClick={() => {
+              if (!histProject) return;
+              // projekt-azonosítóval: nézetváltás nélkül, az ablak nyitva marad
+              snapProject('Kézi pillanatkép', histProject.id);
+            }}
+          >
+            <Camera className="size-3.5 mr-1" /> Pillanatkép most
+          </Button>
+          <div className="max-h-72 overflow-y-auto flex flex-col gap-1.5">
+            {histProject && (histProject.snapshots || []).length === 0 && (
+              <div className="text-[11.5px] text-zinc-500 border border-dashed border-zinc-800 rounded-lg p-3 text-center">
+                Még nincs pillanatkép — készül egyet automatikusan minden AI-kód beillesztése előtt.
+              </div>
+            )}
+            {histProject &&
+              [...(histProject.snapshots || [])].reverse().map((s) => (
+                <div
+                  key={s.id}
+                  className="flex items-center gap-2 border border-zinc-800 bg-zinc-900/60 rounded-lg px-2.5 py-2"
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[11.5px] text-zinc-200 truncate">{s.reason}</div>
+                    <div className="text-[10px] text-zinc-500">
+                      {new Date(s.at).toLocaleString('hu-HU')} · {s.files.length} fájl
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    className="h-7 text-[11px] bg-amber-500 hover:bg-amber-400 text-amber-950 font-semibold shrink-0"
+                    onClick={() => {
+                      if (
+                        histProject &&
+                        confirm(
+                          'Visszaállítod ezt az állapotot?\n\n' +
+                            new Date(s.at).toLocaleString('hu-HU') +
+                            ' — ' +
+                            s.reason +
+                            '\n\nA mostani állapot pillanatképként megmarad, a visszaállítás visszavonható.'
+                        )
+                      ) {
+                        restoreSnapshot(s.id, histProject.id);
+                        setHistFor(null);
+                      }
+                    }}
+                  >
+                    Visszaállítás
+                  </Button>
+                </div>
+              ))}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <p className="text-xs text-zinc-600 mt-6">
         Üres projekthez a fenti név + nyelv mező indít (a sablonok a listából kattinthatók); a Studio panelen komponensek,

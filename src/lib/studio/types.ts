@@ -76,6 +76,15 @@ export interface Workflow {
   running: boolean;
 }
 
+/** Projekt-pillanatkép: a fájlok állapota egy időpontban (visszaállításhoz).
+ *  Automatikusan készül minden AI-kódbeillesztés ELŐTT, és kézzel is kérhető. */
+export interface ProjectSnapshot {
+  id: string;
+  at: number; // időpont (Date.now())
+  reason: string; // miért készült (pl. „AI kód beillesztése előtt”)
+  files: { id: string; name: string; lang: LangKey; code: string }[]; // a fájlok másolata
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -89,6 +98,7 @@ export interface Project {
   components: ComponentItem[];
   scenes: SceneItem[];
   workflow: Workflow;
+  snapshots?: ProjectSnapshot[]; // utolsó ~10 pillanatkép ( régi projekteknél hiányozhat)
 }
 
 export interface ModelInfo {

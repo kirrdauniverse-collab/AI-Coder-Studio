@@ -54,6 +54,7 @@ export default function AiPanel() {
   const project = useStudio((s) => s.projects.find((p) => p.id === s.activeId));
   const settings = useStudio((s) => s.settings);
   const busy = useStudio((s) => s.busy);
+  const aiStreaming = useStudio((s) => s.aiStreaming);
   const send = useStudio((s) => s.send);
   const retryChat = useStudio((s) => s.retryChat);
   const resendAt = useStudio((s) => s.resendAt);
@@ -424,7 +425,11 @@ export default function AiPanel() {
             </Button>
           </div>
         )}
-        {busy && <div className="text-[11px] text-emerald-400 animate-pulse">Az AI gondolkodik…</div>}
+        {busy && (
+          <div className="text-[11px] text-emerald-400 animate-pulse">
+            {aiStreaming ? '✍ Az AI írja a választ…' : 'Az AI gondolkodik…'}
+          </div>
+        )}
         <div ref={chatEndRef} />
       </div>
 

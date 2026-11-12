@@ -136,11 +136,33 @@ export interface CallOpts {
   openrouterTitle?: string;
 }
 
+/** SSE (server-sent events) egy sorának kinyerése: a "data: {...}" sorból a
+ *  delta-tartalom. Nem JSON / [DONE] / üres sor esetén üres stringet ad.
+ *  Exportálva az egységtesztekhez. */
+export function sseDelta(line: string): string {
+  const t = line.trim();
+  if (!t.startsWith('data:')) return '';
+  const d = t.slice(5).trim();
+  if (!d || d === '[DONE]') return '';
+  try {
+    const j = JSON.parse(d) as { choices?: { delta?: { content?: string }; message?: { content?: string } }[] };
+    return j.choices?.[0]?.delta?.content || '';
+  } catch {
+    return '';
+  }
+}
+
+/** Streaming-visszahívás: minden megérkező darab után meghívódik a
+ *  EDDIGI teljes szöveggel. A Google- és Puter-ág most még nem streamel
+ *  (ott a teljes válasz egyszerre érkezik). */
+export type OnDelta = (fullSoFar: string) => void;
+
 export async function callProvider(
   pid: string,
   model: string,
   msgs: ChatMessage[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onDelta?: OnDelta
 ): Promise<string> {
   const P = PROVIDERS[pid];
   if (!P) throw new Error('Ismeretlen szolgáltató: ' + pid);
@@ -152,7 +174,18 @@ export async function callProvider(
       await p.auth.signIn();
     }
     const flat = msgs.map(({ role, content }) => ({ role, content }));
-    const r = await p.ai!.chat!(flat, { model });
+    // A Puter.js chat nem fogad abort jelet — Promise.race-szel a megszakítás
+    // azonnal jelez a felhasználónak (a háttérben futó hívás eredménye eldobódik).
+    const chatP = p.ai!.chat!(flat, { model });
+    const r =
+      signal
+        ? await Promise.race([
+            chatP,
+            new Promise<never>((_, rej) =>
+              signal.addEventListener('abort', () => rej(new DOMException('Megszakítva', 'AbortError')), { once: true })
+            ),
+          ])
+        : await chatP;
     const c = (r as { message?: { content?: unknown } })?.message?.content ?? r;
     const out =
       typeof c === 'string'
@@ -195,6 +228,9 @@ export async function callProvider(
       // referrer: a Pollinations névtelen szintjén jobb limiteket ad
       (body as Record<string, unknown>).referrer = 'ai-coder-studio';
     }
+    // Streaming (SSE) az OpenAI-kompatibilis ágon, ha a hívó kér riszket.
+    // A Google-ág fent, a Puter-ág szintén nem támogatja — ott teljes válasz jön.
+    if (onDelta) (body as Record<string, unknown>).stream = true;
   }
 
   let r: Response;
@@ -204,6 +240,35 @@ export async function callProvider(
     if (e instanceof Error && e.name === 'AbortError') throw e;
     throw new Error(netHelp(url, e));
   }
+
+  // Streaming-válasz kiolvasása (SSE), ha kértük ÉS a szolgáltató valóban SSE-t ad.
+  // Ha a válasz mégis sima JSON (nem támogatja a streamet), a sima úton megy tovább.
+  if (onDelta && r.ok && r.body) {
+    const ct = (r.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/event-stream')) {
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let full = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          const delta = sseDelta(line);
+          if (delta) {
+            full += delta;
+            onDelta(full);
+          }
+        }
+      }
+      if (!full) throw new Error('Üres válasz');
+      return full;
+    }
+  }
+
   const txt = await r.text();
   if (!r.ok) {
     throw new Error(pid === 'pollinations' ? pollinationsHelp(r.status, txt) : `HTTP ${r.status}: ${txt.slice(0, 300)}`);

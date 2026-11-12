@@ -44,9 +44,12 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
   const main = project ? project.files.find((f) => f.id === project.activeFileId) || project.files[0] : undefined;
   const runner = main ? LANGS[main.lang].runner : null;
 
-  // napló fogadása az iframe-ből
+  // napló fogadása az iframe-ből — FORRÁS-ELLENŐRZÉSSEL: csak a saját
+  // előnézeti iframe-ünktől fogadunk üzenetet, így idegen/korábbi ablak
+  // (pl. „Megnyitás új ablakban” példány) nem szennyezheti a konzolt.
   useEffect(() => {
     const h = (e: MessageEvent) => {
+      if (e.source !== frameRef.current?.contentWindow) return;
       const d = e.data as { ks?: string; t?: string; a?: string[] };
       if (!d || d.ks !== 'log') return;
       addLog(d.t || 'log', (d.a || []).join(' '));

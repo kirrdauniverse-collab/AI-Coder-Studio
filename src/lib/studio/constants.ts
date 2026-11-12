@@ -399,6 +399,44 @@ export const PIPELINES: Record<string, PipelineDef> = {
       { prompt: 'TESZT: ellenőrzőlista alapján nézd át az appot (hibás bemenet, mobilon használhatóság), javíts, add meg a végleges kódot.', task: 'code' },
     ],
   },
+  csapat: {
+    id: 'csapat',
+    name: 'Szerepkör-csapat',
+    emoji: '🧑‍🤝‍🧑',
+    desc: '6 AI-szerepkör dolgozik sorban a projekten: Tervező → Programozó → Hibakereső → Tesztelő → Kritikus → Vezető. Ugyanaz a modell is betöltheti mindet, eltérő szerepkörben.',
+    steps: [
+      {
+        prompt:
+          'SZEREPKÖR: TERVEZŐ. Készíts fejlesztési tervet: cél, fő funkciók, képernyők/HUD, vezérlés asztalon és mobilon, adatok/állapotok, nehézségi ív vagy használati forgatókönyvek. Strukturált, pontokba szedett terv legyen — még NE kódolj.',
+        task: 'text',
+      },
+      {
+        prompt:
+          'SZEREPKÖR: PROGRAMOZÓ. A tervező tervének pontos követésével írd meg a TELJES, futtatható első verziót egyetlen fájlban (a projekt nyelvén). Minden tervezett fő funkció működjön; a látvány legyen egyszerű, de érthető. Csak a kódot és rövid változáslistát add.',
+        task: 'code',
+      },
+      {
+        prompt:
+          'SZEREPKÖR: HIBAKERESŐ. Olvasd át a programozó kódját hibakereső szemmel: szintaxis, logikai hibák, el nemkezelt bemenetek, végtelen ciklusok, mobilon törő részek. Sorold fel a talált hibákat, majd add meg a JAVÍTOTT teljes fájlt.',
+        task: 'code',
+      },
+      {
+        prompt:
+          'SZEREPKÖR: TESZTELŐ. Írj rövid, végrehajtható tesztlistát (mit kattints/gépelj be, mi az elvárt eredmény — asztalon ÉS mobilon), majd sorold fel, mely tesztek FALLNAK el a jelenlegi kód szerint és miért. Magyarázatot adj, kódot csak hibajavításhoz írj.',
+        task: 'text',
+      },
+      {
+        prompt:
+          'SZEREPKÖR: KRITIKUS. Értékeld az eredményt őszintén: mi sikerült jól, mi gyenge (játékélmény/használhatóság, látvány, teljesítmény)? Adj maximum 5 konkrét, végrehajtható javítási javaslatot fontossági sorrendben — a felhasználó dönthet, melyeket kéri.',
+        task: 'text',
+      },
+      {
+        prompt:
+          'SZEREPKÖR: VEZETŐ. Összegezd a csapat munkáját 5-8 mondatban: mi készült el, milyen állapotban van, mely javaslatokat érdemes először megcsinálni. Ezután add meg a VÉGLEGES, minden javított hibát tartalmazó teljes fájlt, hogy a projekt azonnal kipróbálható legyen.',
+        task: 'code',
+      },
+    ],
+  },
 };
 
 // Workflow — régi 4 lépéses játéksablon (kompatibilitás: a 'gyors' pipeline-)

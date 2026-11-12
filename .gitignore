@@ -54,3 +54,8 @@ server.log
 /skills/
 # eszköz-eredmények, nem repó anyag
 tool-results/
+
+# futás közben keletkező adatok — NEM valók a repóba (2026-11-13 audit)
+/db/
+/upload/
+dev.pid

@@ -13,6 +13,7 @@ export const LS = {
   seeded: 'ks_seeded',
   settings: 'ks_settings',
   models: 'ks_models', // dinamikusan lekért modelllisták szolgáltatónként
+  serverPin: 'ks_server_pin', // szerver-oldali munkamenet-kód (opcionális SESSION_PIN)
 };
 
 // Biztonságos tároló — a sandboxos iframe-ekben is működik (try-catch)
@@ -105,6 +106,17 @@ export function loadDynModels(): Record<string, [string, string][]> {
 
 export function saveDynModels(m: Record<string, [string, string][]>): void {
   saveJSON(LS.models, m);
+}
+
+// Szerver-oldali munkamenet-kód (ha a szerver SESSION_PIN-nel fut).
+// Ez NEM titkos kulcs — csak a saját /api/session-ünk felé nyit, a böngészőben él.
+export function loadServerPin(): string {
+  return safeStorage.get(LS.serverPin) || '';
+}
+
+export function saveServerPin(pin: string): void {
+  if (pin) safeStorage.set(LS.serverPin, pin);
+  else safeStorage.remove(LS.serverPin);
 }
 
 export function uid(): string {

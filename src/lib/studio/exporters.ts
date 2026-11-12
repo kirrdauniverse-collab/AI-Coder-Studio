@@ -4,8 +4,10 @@
 
 import JSZip from 'jszip';
 import { LANGS } from './constants';
-import type { Project } from './types';
+import type { LangKey, Project } from './types';
 import { previewDoc } from './preview';
+import { LANG_MAP } from './preview';
+import { loadServerPin, saveServerPin } from './storage';
 
 export function downloadBlob(blob: Blob, name: string): void {
   const a = document.createElement('a');
@@ -42,14 +44,15 @@ export function mimeOf(ext: string): string {
 }
 
 // A projekt fájlböneve: ékezetek/egyéb karakterek eltávolítása
+// (a teljes magyar ékezetkészlet: á é í ó ö ő ú ü ű — kis- és nagybetű)
 export function slugify(name: string): string {
   return (
     name
       .replace(/[áäàâ]/gi, 'a')
       .replace(/[éëèê]/gi, 'e')
       .replace(/[íïìî]/gi, 'i')
-      .replace(/[óöõòô]/gi, 'o')
-      .replace(/[úüûù]/gi, 'u')
+      .replace(/[óöõòôő]/gi, 'o')
+      .replace(/[úüûùű]/gi, 'u')
       .replace(/[^a-z0-9-_]+/gi, '_')
       .replace(/^_+|_+$/g, '')
       .slice(0, 40) || 'projekt'
@@ -232,6 +235,31 @@ export interface SessionResult {
   ok: boolean;
   savedAt?: string;
   error?: string;
+  needPin?: boolean;
+}
+
+/* /api/session hívás PIN-tudatosan: ha a szerver SESSION_PIN-nel fut és a
+ * tárolt PIN hiányzik/hibás (HTTP 401 + needPin), egyszer megkérdezzük a
+ * felhasználótól, elmentjük és újrapróbáljuk. PIN nélküli szervernél
+ * a működés változatlan. */
+async function sessionFetch(url: string, init?: RequestInit): Promise<Response> {
+  const doFetch = (pin: string) => {
+    const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined) };
+    if (pin) headers['x-session-pin'] = pin;
+    return fetch(url, { ...init, headers });
+  };
+  let r = await doFetch(loadServerPin());
+  if (r.status === 401) {
+    const d = (await r.clone().json().catch(() => ({}))) as { needPin?: boolean };
+    if (d.needPin && typeof window !== 'undefined' && typeof window.prompt === 'function') {
+      const pin = window.prompt('A szerver-oldali mentés kódvédett.\nAdd meg a munkamenet-kódot (a szerver SESSION_PIN beállítása):');
+      if (pin) {
+        saveServerPin(pin);
+        r = await doFetch(pin);
+      }
+    }
+  }
+  return r;
 }
 
 export async function saveSessionToServer(payload: {
@@ -240,7 +268,7 @@ export async function saveSessionToServer(payload: {
   settings: SettingsLike;
 }): Promise<SessionResult> {
   try {
-    const r = await fetch('/api/session', {
+    const r = await sessionFetch('/api/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -258,7 +286,7 @@ export async function loadSessionFromServer(): Promise<{
   savedAt?: string;
 } | null> {
   try {
-    const r = await fetch('/api/session');
+    const r = await sessionFetch('/api/session');
     if (!r.ok) return null;
     const d = (await r.json()) as { projects?: Project[]; activeId?: string; savedAt?: string };
     if (!d.projects || !Array.isArray(d.projects) || d.projects.length === 0) return null;
@@ -272,4 +300,87 @@ export interface SettingsLike {
   provider: string;
   genre: string;
   [k: string]: unknown;
+}
+
+// ————— ZIP-import (az exportZip párja) —————
+// A Kódstúdióban exportált (kodstudio-meta.json-t tartalmazó) VAGY sima
+// szöveges fájlokat tartalmazó ZIP-et olvas vissza projektbe.
+
+const IMPORT_EXTS = new Set(['html', 'htm', 'css', 'js', 'jsx', 'ts', 'tsx', 'py', 'txt', 'md', 'json']);
+const MAX_IMPORT_FILES = 60;
+const MAX_IMPORT_FILE_BYTES = 2 * 1024 * 1024; // 2 MB / fájl
+
+export interface ZipImportResult {
+  name: string;
+  lang: LangKey;
+  files: { name: string; lang: LangKey; code: string }[];
+  components: { id: string; name: string; code: string }[];
+  scenes: { id: string; name: string; template: string; data: unknown }[];
+}
+
+export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImportResult | null> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(data);
+  } catch {
+    throw new Error('Ez a fájl nem olvasható ZIP-ként');
+  }
+
+  // meta (ha Kódstúdió-export)
+  let name = '';
+  let lang: LangKey | '' = '';
+  let components: ZipImportResult['components'] = [];
+  let scenes: ZipImportResult['scenes'] = [];
+  const metaF = zip.file('kodstudio-meta.json');
+  if (metaF) {
+    try {
+      const m = JSON.parse(await metaF.async('string')) as {
+        nev?: string;
+        nyelv?: string;
+        komponensek?: { nev?: string; kod?: string }[];
+        jelenetek?: { nev?: string; tipus?: string; adat?: unknown }[];
+      };
+      name = m.nev || '';
+      if (m.nyelv && LANGS[m.nyelv as LangKey]) lang = m.nyelv as LangKey;
+      components = (m.komponensek || [])
+        .filter((c) => c && typeof c.kod === 'string')
+        .map((c, i) => ({ id: 'imp-c' + i + '-' + Math.random().toString(36).slice(2, 8), name: c.nev || 'Komponens ' + (i + 1), code: c.kod as string }));
+      scenes = (m.jelenetek || [])
+        .filter((s) => s && s.tipus)
+        .map((s, i) => ({ id: 'imp-s' + i + '-' + Math.random().toString(36).slice(2, 8), name: s.nev || 'Jelenet ' + (i + 1), template: s.tipus as string, data: s.adat ?? {} }));
+    } catch {
+      /* sérült meta — sima ZIP-ként kezeljük */
+    }
+  }
+
+  // szöveges fájlok beolvasása (kiterjesztés-szűréssel, méret- és darabszámlimittel)
+  const files: ZipImportResult['files'] = [];
+  const entries = Object.values(zip.files).filter(
+    (f) => !f.dir && !f.name.startsWith('.') && !f.name.includes('__MACOSX') && f.name !== 'kodstudio-meta.json'
+  );
+  for (const f of entries) {
+    if (files.length >= MAX_IMPORT_FILES) break;
+    const base = f.name.split('/').pop() || f.name;
+    const ext = (base.split('.').pop() || '').toLowerCase();
+    if (!IMPORT_EXTS.has(ext)) continue; // bináris/egyéb kihagyása
+    const size = (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize;
+    if (typeof size === 'number' && size > MAX_IMPORT_FILE_BYTES) continue;
+    let code: string;
+    try {
+      code = await f.async('string');
+    } catch {
+      continue;
+    }
+    if (code.length > MAX_IMPORT_FILE_BYTES) continue;
+    files.push({ name: base, lang: (LANG_MAP[ext] || 'text') as LangKey, code });
+  }
+  if (!files.length) return null; // nincs importálható szöveges fájl
+
+  if (!name) name = files[0].name.replace(/\.[^.]+$/, '') || 'Importált projekt';
+  if (!lang) {
+    // fő nyelv: az első html/js fájl nyelve, egyébként az első fájlé
+    const main = files.find((f) => f.lang === 'html') || files.find((f) => f.lang === 'javascript') || files[0];
+    lang = main.lang;
+  }
+  return { name, lang, files, components, scenes };
 }

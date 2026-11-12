@@ -43,6 +43,7 @@ import { LANG_MAP } from './preview';
 import {
   loadSessionFromServer,
   saveSessionToServer,
+  importZipData,
 } from './exporters';
 import type { SettingsLike } from './exporters';
 import type {
@@ -51,6 +52,7 @@ import type {
   LangKey,
   Project,
   ProjectFile,
+  ProjectSnapshot,
   SceneItem,
   Settings,
   View,
@@ -84,6 +86,7 @@ interface StudioState {
   studioTab: StudioTab;
   logs: LogEntry[];
   busy: boolean; // AI-chat fut
+  aiStreaming: boolean; // az AI válasza épp érkezik (streamel) — „írja a választ…” jelzés
   wfBusy: boolean; // workflow fut
   previewNonce: number;
 
@@ -103,6 +106,14 @@ interface StudioState {
   switchTo: (id: string) => void;
   setLang: (lang: LangKey) => void;
   refreshPreview: () => void;
+
+  /** Pillanatkép készítése projekt-fájljokról (max 10 megőrzve) — aktív vagy
+   *  megadott azonosítóval bármelyik projekt (előzmények ablak, nézetváltás nélkül). */
+  snapProject: (reason: string, projectId?: string) => void;
+  /** Pillanatkép visszaállítása (elöbb a mostani állapot is mentődik). */
+  restoreSnapshot: (snapId: string, projectId?: string) => void;
+  /** ZIP fájl importálása új projektként (az exportZip párja). */
+  importZipFile: (file: File) => Promise<void>;
 
   updateFileCode: (code: string) => void;
   setActiveFile: (id: string) => void;
@@ -177,6 +188,7 @@ interface StudioState {
 
 let chatCtl: AbortController | null = null;
 let wfCtl: AbortController | null = null;
+let lastQuotaWarn = 0; // utolsó „nem sikerült a mentés” figyelmeztetés ideje (throttle)
 
 /* Közös rendszerprompt a Workflow lépésekhez — a teljes futás (wfRun) és az
  * egyedi lépés-újrafuttatás (wfRunStep) UGYANEZT használja, hogy az
@@ -233,8 +245,21 @@ function migrate(p: Project): Project {
   if (!Array.isArray(p.assets)) p.assets = [];
   if (!Array.isArray(p.components)) p.components = [];
   if (!Array.isArray(p.scenes)) p.scenes = [];
+  if (!Array.isArray(p.snapshots)) p.snapshots = [];
   if (!p.files.find((f) => f.id === p.activeFileId)) p.activeFileId = p.files[0].id;
   return p;
+}
+
+/* Pillanatkép-készítés egy projekt fájljairól — a visszaállítás biztonsági hálója.
+ * Csak a fájlokat másolja (a chat/assetek nem), max 10 db őrződik meg projektenként. */
+const MAX_SNAPS = 10;
+function snapOf(p: Project, reason: string): ProjectSnapshot {
+  return {
+    id: uid(),
+    at: Date.now(),
+    reason,
+    files: p.files.map((f) => ({ id: f.id, name: f.name, lang: f.lang, code: f.code })),
+  };
 }
 
 /** Régi sablonverzióból (szerkesztetlenül) készült projektek kódjának frissítése.
@@ -269,6 +294,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   studioTab: 'workflow',
   logs: [],
   busy: false,
+  aiStreaming: false,
   wfBusy: false,
   previewNonce: 0,
 
@@ -302,8 +328,21 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   persist() {
     const { projects, activeId } = get();
-    saveProjects(projects);
+    const ok = saveProjects(projects);
     saveActiveId(activeId);
+    // A mentés sikertelensége (pl. megtelt localStorage-kvóta) NEM maradhat
+    // néma — a felhasználó tudjon róla, mielőtt bezárja a lapot. Throttle:
+    // percenként max egy figyelmeztetés, nehogy toast-özön legyen.
+    if (!ok) {
+      const now = Date.now();
+      if (now - lastQuotaWarn > 60000) {
+        lastQuotaWarn = now;
+        toast.error(
+          'A mentés nem sikerült — a böngésző tárhelye megtelt! Exportáld a projektet ZIP-be, vagy törölj régi projekteket/asszeteket.',
+          { duration: 12000 }
+        );
+      }
+    }
   },
 
   setView(v) {
@@ -374,6 +413,70 @@ export const useStudio = create<StudioState>((set, get) => ({
     set({ activeId: id, view: 'code', logs: [] });
     get().persist();
     get().refreshPreview();
+  },
+
+  // Pillanatkép egy projektről (kézi és automata is ezt hívja) — alapból az
+  // aktív projektről, de az előzmények ablakból másik projektet is megcélozhat.
+  snapProject(reason, projectId) {
+    const { projects, activeId } = get();
+    const p = projects.find((x) => x.id === (projectId || activeId));
+    if (!p) return;
+    const snaps = [...(p.snapshots || []), snapOf(p, reason)].slice(-MAX_SNAPS);
+    set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, snapshots: snaps } : pp)) }));
+    get().persist();
+    toast.success('Pillanatkép elmentve: ' + reason);
+  },
+
+  // Pillanatkép visszaállítása — a MOSTANI állapot is pillanatképként megmarad,
+  // így a visszaállítás maga is visszavonható.
+  restoreSnapshot(snapId, projectId) {
+    const { projects, activeId } = get();
+    const p = projects.find((x) => x.id === (projectId || activeId));
+    if (!p) return;
+    const snap = (p.snapshots || []).find((s) => s.id === snapId);
+    if (!snap) {
+      toast.warning('Nincs ilyen pillanatkép');
+      return;
+    }
+    const before = snapOf(p, 'Visszaállítás előtt (automata)');
+    const files = snap.files.map((f) => ({ ...f }));
+    const activeFileId = files.find((f) => f.id === p.activeFileId)?.id || files[0].id;
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id ? { ...pp, files, activeFileId, snapshots: [...(pp.snapshots || []), before].slice(-MAX_SNAPS), updated: Date.now() } : pp
+      ),
+    }));
+    get().persist();
+    get().refreshPreview();
+    toast.success('Visszaállítva: ' + new Date(snap.at).toLocaleString('hu-HU') + ' — „' + snap.reason + '”');
+  },
+
+  // ZIP-import: az exportZip párja — új projektet hoz létre a ZIP tartalmából
+  async importZipFile(file) {
+    try {
+      const res = await importZipData(file);
+      if (!res) {
+        toast.error('A ZIP-ben nincs importálható szöveges fájl (html/js/css/ts/pyx/txt…)');
+        return;
+      }
+      const p = newProjectObj(res.name, res.lang);
+      p.files = res.files.map((f) => ({ id: uid(), name: f.name, lang: f.lang, code: f.code }));
+      p.activeFileId = p.files[0].id;
+      if (res.components.length) p.components = res.components;
+      if (res.scenes.length) {
+        // jelenet-típus validálás: csak ismert típus (story/game/ui) fogadható el
+        p.scenes = res.scenes.map((s) => ({
+          ...s,
+          template: (s.template === 'story' || s.template === 'game' || s.template === 'ui' ? s.template : 'ui') as SceneItem['template'],
+        }));
+      }
+      set((s) => ({ projects: [...s.projects, p], activeId: p.id, view: 'code' }));
+      get().persist();
+      get().refreshPreview();
+      toast.success('„' + p.name + '” importálva — ' + p.files.length + ' fájl');
+    } catch (e) {
+      toast.error('ZIP-import hiba: ' + (e instanceof Error ? e.message : String(e)));
+    }
   },
 
   setLang(lang) {
@@ -460,9 +563,17 @@ export const useStudio = create<StudioState>((set, get) => ({
   writeFilesToProject(files) {
     const p = get().cur();
     if (!p || !files.length) return;
+    const before = snapOf(p, 'Többfájlos AI-beillesztés előtt (automata)');
     const next = { ...p, files: [...p.files.map((f) => ({ ...f }))], updated: Date.now() };
     for (const { path, code } of files) {
-      const clean = path.replace(/^\.?\//, '');
+      // útvonal-normalizálás: nincs ../, nem abszolút, nincs meghajtó-betű / backslash
+      const clean = path
+        .replace(/\\/g, '/')
+        .replace(/^[a-zA-Z]:\//, '')
+        .split('/')
+        .filter((seg) => seg && seg !== '.' && seg !== '..')
+        .join('/');
+      if (!clean) continue;
       const idx = next.files.findIndex((f) => f.name === clean);
       const ext = (clean.split('.').pop() || 'txt').toLowerCase();
       const lang = (LANG_MAP[ext] || 'text') as LangKey;
@@ -472,6 +583,7 @@ export const useStudio = create<StudioState>((set, get) => ({
         next.files.push({ id: uid(), name: clean, lang, code });
       }
     }
+    next.snapshots = [...(p.snapshots || []), before].slice(-MAX_SNAPS);
     // a fő fájl maradjon aktív
     set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? next : pp)) }));
     get().persist();
@@ -494,6 +606,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     }
     const mainId = p.files[0]?.id;
     if (!mainId) return false;
+    const before = snapOf(p, 'AI kód beillesztése előtt (automata)');
     set((s) => ({
       projects: s.projects.map((pp) =>
         pp.id === p.id
@@ -502,6 +615,7 @@ export const useStudio = create<StudioState>((set, get) => ({
               lang: lang || pp.lang,
               updated: Date.now(),
               activeFileId: mainId,
+              snapshots: [...(pp.snapshots || []), before].slice(-MAX_SNAPS),
               files: pp.files.map((f) =>
                 f.id === mainId
                   ? {
@@ -594,19 +708,99 @@ ${main?.code || ''}
     let done = false;
     try {
       for (const model of order) {
+        // Streaming: az első érkező darabnál létrejön az assistant-üzenet,
+        // a további darabok frissítik a tartalmát (meta: 'stream' jelzi,
+        // hogy még folyamatban van). Nem streamelő szolgáltatónál (Google,
+        // Puter) a teljes válasz egyszerre érkezik — ott a régi út.
+        let streaming = false;
+        let got = '';
         try {
-          const reply = await callProvider(pid, model, history as ChatMessage[], chatCtl.signal);
-          set((s) => ({
-            projects: s.projects.map((pp) =>
-              pp.id === p.id
-                ? { ...pp, chat: [...pp.chat, { role: 'assistant' as const, content: reply, ts: Date.now(), meta: `${PROVIDERS[pid].name} · ${model}` }] }
-                : pp
-            ),
-          }));
+          const reply = await callProvider(
+            pid,
+            model,
+            history as ChatMessage[],
+            chatCtl.signal,
+            (full) => {
+              got = full;
+              if (!streaming) {
+                streaming = true;
+                set({ aiStreaming: true });
+                set((s) => ({
+                  projects: s.projects.map((pp) =>
+                    pp.id === p.id ? { ...pp, chat: [...pp.chat, { role: 'assistant' as const, content: full, ts: Date.now(), meta: 'stream' }] } : pp
+                  ),
+                }));
+              } else {
+                set((s) => ({
+                  projects: s.projects.map((pp) =>
+                    pp.id === p.id
+                      ? {
+                          ...pp,
+                          chat: pp.chat.map((m, i) =>
+                            i === pp.chat.length - 1 && m.role === 'assistant' && m.meta === 'stream' ? { ...m, content: full } : m
+                          ),
+                        }
+                      : pp
+                  ),
+                }));
+              }
+            }
+          );
+          const meta = `${PROVIDERS[pid].name} · ${model}`;
+          if (streaming) {
+            // streamed üzenet véglegesítése (meta csere)
+            set((s) => ({
+              projects: s.projects.map((pp) =>
+                pp.id === p.id
+                  ? {
+                      ...pp,
+                      chat: pp.chat.map((m, i) =>
+                        i === pp.chat.length - 1 && m.role === 'assistant' && m.meta === 'stream' ? { ...m, content: reply, meta } : m
+                      ),
+                    }
+                  : pp
+              ),
+            }));
+          } else {
+            set((s) => ({
+              projects: s.projects.map((pp) =>
+                pp.id === p.id ? { ...pp, chat: [...pp.chat, { role: 'assistant' as const, content: reply, ts: Date.now(), meta }] } : pp
+              ),
+            }));
+          }
           done = true;
           break;
         } catch (e) {
-          if (e instanceof Error && e.name === 'AbortError') break;
+          const aborted = e instanceof Error && e.name === 'AbortError';
+          if (streaming) {
+            if (aborted && got.trim()) {
+              // megszakítva, de a részleges válasz maradjon látható
+              set((s) => ({
+                projects: s.projects.map((pp) =>
+                  pp.id === p.id
+                    ? {
+                        ...pp,
+                        chat: pp.chat.map((m, i) =>
+                          i === pp.chat.length - 1 && m.role === 'assistant' && m.meta === 'stream'
+                            ? { ...m, content: got, meta: '(részleges válasz — megszakítva)' }
+                            : m
+                        ),
+                      }
+                    : pp
+                ),
+              }));
+            } else {
+              // hiba: a félig érkezett üzenet eltávolítása, tiszta újrapróbálás
+              set((s) => ({
+                projects: s.projects.map((pp) =>
+                  pp.id === p.id
+                    ? { ...pp, chat: pp.chat.filter((m, i) => !(i === pp.chat.length - 1 && m.role === 'assistant' && m.meta === 'stream')) }
+                    : pp
+                ),
+              }));
+            }
+          }
+          if (aborted) break;
           const msg = `${PROVIDERS[pid]?.name || pid} · ${model} hiba: ${e instanceof Error ? e.message : e}`;
           set((s) => ({
             projects: s.projects.map((pp) =>
@@ -632,7 +826,7 @@ ${main?.code || ''}
       }
     } finally {
       chatCtl = null;
-      set({ busy: false });
+      set({ busy: false, aiStreaming: false });
       get().persist();
     }
 

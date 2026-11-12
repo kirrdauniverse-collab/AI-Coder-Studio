@@ -1,5 +1,140 @@
 ════════════════════════════════════════════════════════════════════
 KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
+Verzió: 2026-11-13 — "Stabil alap" kiadás (audit-javítások, 0.3.0)
+Alap: 4 külső AI-review (GROK, Mistral, ChatGPT, Claude) auditja
+      alapján — minden megállapítás forráskódban ellenőrizve volt.
+Eredmény: megbízhatósági és biztonsági alapok + 4 új funkció
+════════════════════════════════════════════════════════════════════
+
+0) ELVEK — A NÉGY ÁLLANDÓ SZABÁLY BETARTVA
+------------------------------------------------------------
+- (1) A kommunikáció nyelve magyar: minden új UI-szöveg magyarul.
+- (2) Törlési tilalom: egyetlen meglévő funkció, gomb vagy kezelő
+      SEM törölve — a Prisma-sablon (User/Post) és a nem beköltött
+      next-auth/next-intl csomagok nem voltak funkciók, csak
+      kihasználatlan vázak (az audit is eltávolításra javasolta).
+- (3) Új funkció előzetes egyeztetés után: a felhasználó a 2026-11-13
+      „szabad kezet kapsz, végezd el a módosításokat" üzenettel
+      hagyta jóvá az audit szerinti P0→P3 tervet.
+- (4) Teljes, futtatható kód + változásnapló: lenti tesztlista.
+
+1) P0 — BIZTONSÁG ÉS MEGBÍZHATÓSÁG (audit: mind a 4 reviewer)
+------------------------------------------------------------
+1.1. /api/session védelem (src/app/api/session/route.ts):
+     - opcionális SESSION_PIN környezeti változó: ha be van állítva,
+       MINDKÉT végpont (GET/POST) x-session-pin fejlécet követel,
+       timing-safe összehasonlítással; PIN nélkül a működés változatlan;
+     - méretkorlát: 15 MB (HTTP 413 érthető magyar üzenettel);
+     - darabszám-korlát: max 500 projekt; fájlonkénti kódméret-korlát;
+     - minimális szerkezeti validáció (sérült bejegyzések kiszűrése);
+     - párhuzamos mentések biztonsága: egyedi (.pid + időbélyeg) tmp
+       fájl — a régi közös .tmp versenyhelyzete megszűnt;
+     - kliens oldalon (exporters.ts): 401 + needPin esetén egyszeri
+       kódbekérés (prompt), elmentve a localStorage-ba (ks_server_pin).
+1.2. persist() néma adatvesztés megszűnt (store.ts): ha a
+     saveProjects false-t ad (megtelt localStorage-kvóta), látható
+     hiba-toast jelenik meg (percenként max egy — throttle).
+1.3. TypeScript-buildellenőrzés VISSZAKAPCSOLVA: next.config.ts-ből
+     eltávolítva az ignoreBuildErrors — a sikeres build most valóban
+     típushelyes appot jelent. Az app forrása (src/) 0 típushibás
+     volt; a nem-app példák (examples/, skills/, tests/, scripts/)
+     a tsconfig exclude-ba kerültek.
+1.4. Előnézeti postMessage forrás-ellenőrzés (PreviewPanel.tsx):
+     csak a saját iframe-től fogadunk konzol-üzenetet
+     (e.source === contentWindow) — idegen/korábbi ablak nem
+     szennyezheti a naplót.
+
+2) P1 — BIZALOM: PILLANATKÉPEK, ABORT, ÚTVONALAK
+------------------------------------------------------------
+2.1. Projekt-pillanatképek (ÚJ funkció, minden reviewer kérte):
+     - minden AI-kódbeillesztés ELŐTT automatikus pillanatkép
+       (applyCode, writeFilesToProject) — max 10 db/projekt;
+     - Projektek nézet: ⏱ Előzmények gomb → lista + „Pillanatkép most"
+       + Visszaállítás (megerősítéssel); a visszaállítás ELŐTT a
+       mostani állapot is mentődik → a művelet visszavonható;
+     - types.ts: ProjectSnapshot; régi projekteknél migrate() tölti fel.
+2.2. Puter abort: a Stop gomb most a Puter-hívást is megszakítja
+     (Promise.race az abort jelre — korábban csak a fetch-alapú
+     szolgáltatóknál működött).
+2.3. AI többfájlos válasz útvonal-normalizálása (writeFilesToProject):
+     ../, abszolút útvonalak, meghajtó-betűk és backspace-ek kiszűrése.
+
+3) P2 — FELHASZNÁLÓI ÉLMÉNY
+------------------------------------------------------------
+3.1. STREAMING válaszok (ÚJ): az OpenAI-kompatibilis szolgáltatóknál
+     (OpenRouter, Mistral, OpenAI, DeepSeek, Grok, Qwen, GLM, Kimi,
+     HF, Together, Groq, Pollinations, helyi) a válasz darabonként
+     jelenik meg a chatben (SSE, stream: true), „✍ Az AI írja a
+     választ…" jelzéssel. Ha egy szolgáltató mégis sima JSON-t ad,
+     automatikusan a régi úton megy (content-type felismerés).
+     Megszakításnál a részleges válasz megmarad (jelölve).
+     Google- és Puter-ág most még nem streamel (ott nincs SSE).
+3.2. ZIP-IMPORT (ÚJ, az export párja): „ZIP importálása" gomb a
+     Projektek nézetben — Kódstúdió-export (kodstudio-meta.json:
+     név, komponensek, jelenetek) vagy sima szöveges ZIP is;
+     kiterjesztés-szűrés, 60 fájl / 2 MB/fájl limit, rejtett és
+     __MACOSX fájlok kihagyása.
+3.3. Szerepkör-csapat workflow-sablon (ÚJ): 🧑‍🤝‍🧑 Tervező →
+     Programozó → Hibakereső → Tesztelő → Kritikus → Vezető —
+     automatikus modellkiosztással (text/code feladattípusok).
+3.4. slugify javítás: az ő/ű betűk eddig kiestek a ZIP-fájlnévből
+     („Űrhajós" → „rhajos") — most teljes magyar ékezetkészlet.
+
+4) P3 — HIGIÉNIA (repó és csomagok)
+------------------------------------------------------------
+4.1. package.json: név → "ai-coder-studio", verzió → 0.3.0,
+     "test": "bun test" script.
+4.2. Nem használt csomagok ELTÁVOLÍTVA: next-auth, next-intl,
+     prisma, @prisma/client (semmi nem importálta őket); a
+     prisma/schema.prisma sablon (User/Post) és src/lib/db.ts
+     törlésre került; a db:* szkriptek kikerültek.
+4.3. Repó-tisztítás: db/custom.db, db/studio-session.json,
+     upload/*.tar kikerültek a gitből (a .gitignore kiegészült:
+     /db/, /upload/, dev.pid) — a futáskori adatok nem repó-anyag.
+4.4. Gyökér README.md a download/README.md alapján, frissítve az
+     új funkciókkal.
+
+5) TESZTEK — MIND LEFUTOTT, MIND ZÖLD (2026-11-13)
+------------------------------------------------------------
+- bun test: 27/27 egységteszt zöld (5 fájl):
+  · tests/unit/storage.test.ts — localStorage-burkolat, kvótahiba,
+    window-nélküliség, serverPin (5 teszt)
+  · tests/unit/preview.test.ts — extractCode, HTML-escape, társfájl-
+    beágyazás, konzol-híd (4 teszt)
+  · tests/unit/ai-sse.test.ts — SSE-delta feldolgozás, [DONE],
+    sérült sorok, stream-szimuláció (6 teszt)
+  · tests/unit/exporters-zip.test.ts — ZIP-import körút (meta,
+    komponensek, jelenetek), bináris/rejtett kihagyás, slugify (6 teszt)
+  · tests/unit/template-upgrade.test.ts — szerkesztett kód soha nem
+    íródik felül, marker-felismerés, jelenlegi sablon nem „régi" (4 teszt)
+- bunx tsc --noEmit: 0 hiba (az app forrásában).
+- bun run lint (ESLint): 0 hiba, 0 figyelmeztetés.
+- bun run build: SIKERES — a típusellenőrzés BEKAPCSOLVA futott le.
+- böngészős smoke-teszt (headless, dev szerver):
+  · főoldal betölt, 0 JavaScript-hiba;
+  · /api/session: PIN nélkül → 401 needPin; jó PIN-nel → 200;
+    rossz PIN → 401; POST érvényes adattal → 200; 16 MB → 413;
+    érvénytelen test → 400;
+  · Projektek nézet: ZIP importálása gomb, Előzmények gomb,
+    pillanatkép-készítés és lista frissülése ablakzárás nélkül;
+  · PIN-bekérő prompt első betöltésnél védett szerver esetén (a
+    folyamat ellenőrzése után elutasítva).
+
+6) ISMERT KORLÁTOK / KÖVETKEZŐ LEHETSÉGES LÉPÉSEK (csak egyeztetés után)
+------------------------------------------------------------
+- IndexedDB-re váltás a projekteknél (a localStorage ~5 MB kvótája
+  nagy asseteknél szűk lehet) — a persist-toast most már jelez.
+- Diff-alapú kódalkalmazás (SEARCH/REPLACE blokkok) a teljes-fájl
+  újraírás helyett — a pillanatképek már biztonsági hálót adnak.
+- store.ts szeletelése Zustand-slice-okra — CSAK a most már meglévő
+  tesztekkel ellenőrizve, kis lépésekben.
+- GitHub push egyetlen többfájlos commitként (most fájlonként commitol).
+- Streaming a Google- és Puter-ágakon is.
+- /api/session hitelesítés internetes, többfelhasználós telepítéshez
+  (most PIN-védelem van; a single-user helyi mód szándékos).
+
+════════════════════════════════════════════════════════════════════
+KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
 Verzió: 2026-11-09 — "Webes stúdió" kiadás (Next.js újjáépítés)
 Alap: kodstudio_javitott.html (2026-11-03, 2121 sor) hű átültetése
 Eredmény: teljes Next.js 16 webes alkalmazás (AI-Coder-Studio repó)
