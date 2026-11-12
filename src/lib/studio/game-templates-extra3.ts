@@ -214,80 +214,166 @@ const KEP =
   "if(e.key==='+')zoom(1);if(e.key==='-')zoom(-1)});\n" +
   '<\/script>' + TAIL;
 
-/* ————————————————— A5. FÁJLKEZELŐ (TOTAL COMMANDER KLÓN) —————————————————
- * Kétablakos fájlkezelő a File System Access API-val: mappaválasztás,
- * böngészés, másolás/mozgatás panelek közt, átnevezés, törlés, új mappa,
- * szöveg- és képmegnyitás. (Chrome/Edge/Opera támogatja.) */
+/* ————————————————— A5. FÁJLKEZELŐ (TOTAL COMMANDER KLÓN) v2 —————————————————
+ * Kétablakos fájlkezelő. Két mód:
+ *  - Demó: beépített, memóriabeli fájlrendszer — azonnal böngészhető (mappákkal!),
+ *    minden művelet (új mappa, átnevezés, törlés, másolás/mozgatás) működik benne.
+ *  - Valódi: File System Access API (Chrome/Edge/Opera) — a hibák látható üzenetként
+ *    jelennek meg, mert az előnézet sandboxja tiltja az API-t; exportálva működik. */
 const FAJL =
   HEAD + DARK +
-  '.panes{display:flex;gap:10px;width:96vw;max-width:960px}' +
+  '.panes{display:flex;gap:10px;width:96vw;max-width:980px}' +
   '.pane{flex:1;background:#111827;border:1px solid #334155;border-radius:10px;padding:8px;min-width:0}' +
-  '.pane h3{font-size:13px;margin:2px 0 6px;color:#a3e635;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+  '.pane h3{font-size:12.5px;margin:2px 0 6px;color:#a3e635;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.pane .btns{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}' +
   '.pane .btns button{font-size:11.5px;padding:5px 7px;border-radius:6px}' +
-  '.files{max-height:300px;overflow-y:auto;font-size:12.5px}' +
+  '.files{max-height:320px;overflow-y:auto;font-size:12.5px}' +
   '.row2{display:flex;gap:8px;padding:5px 6px;border-radius:6px;cursor:pointer;align-items:center}' +
   '.row2:hover{background:#1f2937}.row2.sel{background:#14532d66;outline:1px solid #16a34a}' +
   '.row2 .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.row2 .sz{color:#94a3b8;font-size:11px;white-space:nowrap}' +
   '#mid{display:flex;flex-direction:column;gap:6px;justify-content:center}' +
   '#mid button{font-size:12px;padding:7px 9px}' +
-  '#info{font-size:12px;color:#94a3b8;max-width:940px;text-align:center}' +
+  '#info{font-size:12px;color:#94a3b8;max-width:960px;text-align:center;min-height:32px;line-height:1.4}' +
+  '#info.warn{color:#fbbf24}' +
+  '.demoTag{font-size:10px;background:#14532d;color:#bbf7d0;border-radius:4px;padding:1px 6px;margin-left:6px}' +
   '#viewer{position:fixed;inset:0;background:#000000dd;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;z-index:9}' +
   '#viewer img{max-width:90vw;max-height:70vh}' +
   '#viewer pre{max-width:90vw;max-height:70vh;overflow:auto;background:#111827;color:#e2e8f0;padding:14px;border-radius:10px;font-size:12.5px}' +
+  '#viewer .vbox{background:#111827;border:1px solid #475569;border-radius:10px;padding:16px;font-size:13px;max-width:80vw}' +
   '</style></head><body>\n<h1>📁 Kétablakos fájlkezelő</h1>\n' +
-  '<div id="info">Kétszínű „Total Commander" a File System Access API-val: válassz mappát mindkét panelen, majd másolj/mozgass köztük. (Chrome, Edge vagy Opera ajánlott.)</div>\n' +
+  '<div id="info">Beépített <b>demó fájlrendszerrel</b> indul — a mappák azonnal böngészhetők. Valódi mappához: „Mappa választás" (Chrome, Edge vagy Opera; az előnézetben a böngésző ezt tiltja — exportálva működik).</div>\n' +
   '<div class="panes">' +
-  "<div class='pane' id='pA'><h3>A-panel</h3><div class='btns'><button onclick=\"pickDir('A')\">📂 Mappa választás</button><button onclick=\"up('A')\">⬆ Fel</button><button onclick=\"mkdir('A')\">＋ Új mappa</button><button onclick=\"ren('A')\">✎ Átnevezés</button><button onclick=\"delF('A')\">🗑 Törlés</button></div><div class='files' id='listA'></div></div>" +
+  "<div class='pane' id='pA'><h3 id='hA'>A-panel</h3><div class='btns'><button onclick=\"pickDir('A')\" title='Valódi mappa megnyitása'>📂 Mappa választás</button><button onclick=\"useDemo('A')\">🧪 Demó</button><button onclick=\"upD('A')\">⬆ Fel</button><button onclick=\"mkdirD('A')\">＋ Új mappa</button><button onclick=\"renD('A')\">✎ Átnevezés</button><button onclick=\"delD('A')\">🗑 Törlés</button></div><div class='files' id='listA'></div></div>" +
   "<div id='mid'><button onclick=\"copySel('A','B')\">⇒ másolás B-be</button><button onclick=\"copySel('B','A')\">⇐ másolás A-ba</button><button onclick=\"moveSel('A','B')\">⇒ mozgatás B-be</button><button onclick=\"moveSel('B','A')\">⇐ mozgatás A-ba</button></div>" +
-  "<div class='pane' id='pB'><h3>B-panel</h3><div class='btns'><button onclick=\"pickDir('B')\">📂 Mappa választás</button><button onclick=\"up('B')\">⬆ Fel</button><button onclick=\"mkdir('B')\">＋ Új mappa</button><button onclick=\"ren('B')\">✎ Átnevezés</button><button onclick=\"delF('B')\">🗑 Törlés</button></div><div class='files' id='listB'></div></div>" +
+  "<div class='pane' id='pB'><h3 id='hB'>B-panel</h3><div class='btns'><button onclick=\"pickDir('B')\" title='Valódi mappa megnyitása'>📂 Mappa választás</button><button onclick=\"useDemo('B')\">🧪 Demó</button><button onclick=\"upD('B')\">⬆ Fel</button><button onclick=\"mkdirD('B')\">＋ Új mappa</button><button onclick=\"renD('B')\">✎ Átnevezés</button><button onclick=\"delD('B')\">🗑 Törlés</button></div><div class='files' id='listB'></div></div>" +
   '</div>\n' +
   "<div id='viewer' onclick='this.style.display=\"none\"'><div id='vbody'></div><small style='color:#94a3b8'>kattints a bezáráshoz</small></div>\n" +
   '<script>\n' +
-  'var P={A:{dir:null,items:[],sel:-1},B:{dir:null,items:[],sel:-1}};\n' +
-  'if(!window.showDirectoryPicker)document.getElementById("info").textContent="⚠ Ez a böngésző nem támogatja a File System Access API-t — Chrome, Edge vagy Opera használata ajánlott.";\n' +
-  'async function pickDir(side){try{var d=await window.showDirectoryPicker();P[side].dir=d;await list(side)}catch(e){}}\n' +
-  'async function list(side){var p=P[side];var el=document.getElementById("list"+side);el.innerHTML="";p.items=[];\n' +
-  'if(!p.dir){el.innerHTML=\'<div style="color:#64748b;padding:8px">Nincs mappa kiválasztva</div>\';return}\n' +
-  'document.querySelector("#p"+side+" h3").textContent=(side)+"-panel: "+p.dir.name;\n' +
-  'var entries=[];for await(var [name,h] of p.dir.entries()){if(name.startsWith("."))continue;entries.push({name:name,h:h,dir:h.kind==="directory"})}\n' +
-  'entries.sort(function(a,b){if(a.dir!==b.dir)return a.dir?-1:1;return a.name.localeCompare(b.name)});\n' +
-  'p.items=entries;p.sel=-1;\n' +
-  'entries.forEach(function(e2,i2){var r=document.createElement("div");r.className="row2";\n' +
-  'var ic=document.createElement("span");ic.textContent=e2.dir?"📁":"📄";\n' +
+  '/* Fájlkezelő-klón v2 — demó fájlrendszer + valódi FS-Access */\n' +
+  'function svgUrl(s){return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s)}\n' +
+  'function fTxt(n,c){return {d:0,name:n,txt:c,size:c.length}}\n' +
+  'function fImg(n,w,h,body){var s=\'<svg xmlns="http://www.w3.org/2000/svg" width="\'+w+\'" height="\'+h+\'">\'+body+\'</svg>\';return {d:0,name:n,url:svgUrl(s),size:s.length}}\n' +
+  'function fBin(n,mb){return {d:0,name:n,size:Math.round(mb*1048576),bin:1}}\n' +
+  'function fDir(n,ch){return {d:1,name:n,ch:ch||[]}}\n' +
+  'var DEMO=fDir("Gép",[\n' +
+  ' fDir("Dokumentumok",[\n' +
+  '  fTxt("Jegyzet.txt","Kedves Naplóm!\\nMa megtanultam, hogyan működik a kétablakos fájlkezelő.\\nBal panel: forrás, jobb panel: cél.\\n\\nEz csak demó tartalom — nyugodtan átnevezhetem, törölhetem." ),\n' +
+  '  fTxt("Bevásárlólista.txt","kenyér\\ntej\\ntojás (10)\\nkávé\\nalma (1 kg)"),\n' +
+  '  fDir("Munka",[\n' +
+  '   fTxt("Értekezés.md","# Terv\\n\\n1. Bevezető\\n2. Anyag és módszer\\n3. Eredmények\\n4. Következtetés"),\n' +
+  '   fTxt("Statisztika.csv","nap,óra,eladott csésze\\nhétfő,8,42\\nkedd,8,51\\nszerda,8,39\\ncsütörtök,8,63")\n' +
+  '  ])\n' +
+  ' ]),\n' +
+  ' fDir("Képek",[\n' +
+  '  fImg("Naplemente.svg",320,200,\'<rect width="320" height="200" fill="rgb(251,146,60)"/><circle cx="160" cy="120" r="46" fill="rgb(250,204,21)"/><rect y="130" width="320" height="70" fill="rgb(120,53,15)"/>\'),\n' +
+  '  fImg("Hegyek.svg",320,200,\'<rect width="320" height="200" fill="rgb(14,165,233)"/><polygon points="0,200 90,80 180,200" fill="rgb(71,85,105)"/><polygon points="120,200 230,50 320,200" fill="rgb(30,41,59)"/><circle cx="270" cy="40" r="18" fill="rgb(254,240,138)"/>\'),\n' +
+  '  fImg("Geometria.svg",320,200,\'<rect width="320" height="200" fill="rgb(17,24,39)"/><circle cx="80" cy="100" r="50" fill="rgb(239,68,68)"/><rect x="140" y="50" width="100" height="100" fill="rgb(59,130,246)"/><polygon points="260,160 300,90 320,160" fill="rgb(163,230,53)"/>\')\n' +
+  ' ]),\n' +
+  ' fDir("Zenék",[ fBin("Sláger.mp3",4.2), fBin("Kalimba.mp3",3.1) ]),\n' +
+  ' fDir("Videók",[ fBin("Klip.mp4",18.7) ]),\n' +
+  ' fTxt("Olvass el.txt","Ez a beépített DEMÓ fájlrendszer.\\nBöngéssz, másolj, mozgass, nevezz át, törölj — semmi nem törik el, mert csak a memóriában él.\\nValódi fájljaidhoz a „Mappa választás” gomb kell (Chrome, Edge vagy Opera).")\n' +
+  ']);\n' +
+  'function mkSide(){return {mode:"demo",node:DEMO,dir:null,path:["Gép"],items:[],sel:-1}}\n' +
+  'var P={A:mkSide(),B:mkSide()};\n' +
+  'var msgT=null;\n' +
+  'function msg(t,warn){var el=document.getElementById("info");el.textContent=t;el.className=warn?"warn":"";\n' +
+  'if(msgT)clearTimeout(msgT);msgT=setTimeout(function(){el.className="";msgT=null},8000)}\n' +
+  'function fmtSize(n){if(n==null)return "";if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(1)+" KB";return (n/1048576).toFixed(1)+" MB"}\n' +
+  'function sortE(a){a.sort(function(x,y){if(x.dir!==y.dir)return x.dir?-1:1;return x.name.localeCompare(y.name)})}\n' +
+  'function demoEntries(side){var ch=P[side].node.ch;var es=ch.map(function(n){return {name:n.name,dir:!!n.d,node:n,size:n.d?null:n.size}});sortE(es);return es}\n' +
+  'async function realEntries(side){var p=P[side];var es=[];\n' +
+  'for await(var kv of p.dir.entries()){var nm=kv[0],h=kv[1];if(nm.indexOf(".")===0)continue;\n' +
+  'es.push({name:nm,dir:h.kind==="directory",handle:h,size:null})}\n' +
+  'sortE(es);return es}\n' +
+  'function headTxt(side){var p=P[side];var path=p.path.join("/");\n' +
+  'return side+"-panel: "+path+(p.mode==="demo"?\'<span class="demoTag">DEMÓ</span>\':"")}\n' +
+  'async function list(side){var p=P[side];var el=document.getElementById("list"+side);el.innerHTML="";\n' +
+  'document.getElementById("h"+side).innerHTML=headTxt(side);\n' +
+  'var es=p.mode==="demo"?demoEntries(side):await realEntries(side);\n' +
+  'p.items=es;p.sel=-1;\n' +
+  'es.forEach(function(e2,i2){var r=document.createElement("div");r.className="row2";\n' +
+  'var ic=document.createElement("span");ic.textContent=e2.dir?"📁":(/\\.(svg|png|jpe?g|gif|webp)$/i.test(e2.name)?"🖼️":"📄");\n' +
   'var nm=document.createElement("span");nm.className="nm";nm.textContent=e2.name;\n' +
-  'var sz=document.createElement("span");sz.className="sz";sz.textContent=e2.dir?"mappa":"";\n' +
+  'var sz=document.createElement("span");sz.className="sz";sz.textContent=e2.dir?"mappa":fmtSize(e2.size);\n' +
   'r.appendChild(ic);r.appendChild(nm);r.appendChild(sz);\n' +
   'r.onclick=function(){p.sel=i2;document.querySelectorAll("#list"+side+" .row2").forEach(function(x2){x2.classList.remove("sel")});r.classList.add("sel")};\n' +
-  'r.ondblclick=function(){if(e2.dir){p.dir=e2.h;list(side)}else openFile(e2)};\n' +
+  'r.ondblclick=function(){if(e2.dir){enter(side,e2)}else openEntry(side,e2)};\n' +
   'el.appendChild(r)});\n' +
-  'if(!entries.length)el.innerHTML=\'<div style="color:#64748b;padding:8px">(üres mappa)</div>\';}\n' +
-  'async function up(side){var p=P[side];if(!p.dir)return;try{p.dir=await p.dir.getParent();await list(side)}catch(e){await pickDir(side)}}\n' +
-  'async function mkdir(side){var p=P[side];if(!p.dir)return;var nm2=prompt("Új mappa neve:");if(!nm2)return;\n' +
-  'try{await p.dir.getDirectoryHandle(nm2,{create:true});await list(side)}catch(e){alert("Nem sikerült: "+e.message)}}\n' +
-  'async function ren(side){var p=P[side];if(p.sel<0){alert("Előbb jelölj ki egy fájlt");return}\n' +
-  'var it=p.items[p.sel];var nm2=prompt("Új név:",it.name);if(!nm2||nm2===it.name)return;\n' +
-  'try{if(it.dir){await p.dir.move(it.h,nm2)}else{var f=await it.h.getFile();await p.dir.move(it.h,nm2)}await list(side)}catch(e){alert("Átnevezés nem sikerült (a böngésző korlátozhatja): "+e.message)}}\n' +
-  'async function delF(side){var p=P[side];if(p.sel<0){alert("Előbb jelölj ki egy fájlt");return}\n' +
-  'var it=p.items[p.sel];if(!confirm("Törlöd: "+it.name+"?"))return;\n' +
-  'try{await p.dir.removeEntry(it.name,{recursive:it.dir});await list(side)}catch(e){alert("Törlés nem sikerült: "+e.message)}}\n' +
-  'function selItem(side){var p=P[side];return p.sel>=0?p.items[p.sel]:null}\n' +
-  'async function copyMove(from,to,del){var src=selItem(from);if(!src){alert("Előbb jelölj ki egy fájlt a forrás-panelen");return}\n' +
-  'var dst=P[to].dir;if(!dst){alert("A cél-panelen nincs mappa kiválasztva");return}\n' +
+  'if(!es.length)el.innerHTML=\'<div style="color:#64748b;padding:8px">(üres mappa)</div>\'}\n' +
+  'function enter(side,e2){var p=P[side];\n' +
+  'if(p.mode==="demo"){p.node=e2.node;p.path.push(e2.name);list(side)}\n' +
+  'else{p.dir=e2.handle;p.path.push(e2.name);list(side)}}\n' +
+  'function useDemo(side){P[side]=mkSide();msg(side+"-panel: demó fájlrendszer");list(side)}\n' +
+  'async function pickDir(side){\n' +
   'try{\n' +
-  'if(src.dir){await dst.getDirectoryHandle(src.name,{create:true});if(!confirm("Mappa tartalmát most nem másoljuk — üres mappa jön létre. Folytassuk?"))return}\n' +
-  'else{var fh=await dst.getFileHandle(src.name,{create:true});var data=await src.h.getFile();var w=await fh.createWritable();await w.write(await data.arrayBuffer());await w.close()}\n' +
-  'if(del)await P[from].dir.removeEntry(src.name,{recursive:src.dir});\n' +
-  'await list(from);await list(to)}catch(e){alert("Nem sikerült: "+e.message)}}\n' +
+  'if(!window.showDirectoryPicker)throw new Error("A böngésző nem támogatja a File System Access API-t (Chrome, Edge vagy Opera kell).");\n' +
+  'var d=await window.showDirectoryPicker();\n' +
+  'P[side]={mode:"real",node:null,dir:d,path:[d.name],items:[],sel:-1};\n' +
+  'await list(side);msg(side+"-panel: valódi mappa — "+d.name)}\n' +
+  'catch(e){if(e&&e.name==="AbortError")return;\n' +
+  'msg("⚠ "+(e&&e.message?e.message:e)+" — TIPP: az előnézet sandboxja tiltja a mappa-elérést; exportáld ZIP-ben és nyisd meg a HTML-t közvetlenül Chrome-ban/Edge-ben. A 🧪 Demó gomb mindig működik.",true)}}\n' +
+  'async function upD(side){var p=P[side];\n' +
+  'if(p.mode==="demo"){if(p.path.length<=1){msg("A demó gyökérénél vagy",true);return}\n' +
+  'p.path.pop();var n=DEMO;for(var i=1;i<p.path.length;i++){n=n.ch.filter(function(c){return c.d&&c.name===p.path[i]})[0];if(!n){P[side]=mkSide();break}}p.node=n||DEMO;list(side)}\n' +
+  'else{if(!p.dir)return;try{p.dir=await p.dir.getParent();p.path.pop();await list(side)}catch(e){msg("A szülőmappa nem elérhető — válassz mappát újból",true)}}}\n' +
+  'function demoParent(side){var p=P[side];var n=DEMO;for(var i=1;i<p.path.length;i++){n=n.ch.filter(function(c){return c.d&&c.name===p.path[i]})[0]}return n}\n' +
+  'function uniqName(parent,name){var nm=name,ix=2;function taken(t){return parent.ch.some(function(c){return c.name===t})}\n' +
+  'while(taken(nm)){var dot=name.lastIndexOf(".");nm=dot>0?name.slice(0,dot)+" ("+ix+")"+name.slice(dot):name+" ("+ix+")";ix++}return nm}\n' +
+  'async function mkdirD(side){var p=P[side];var nm=prompt("Új mappa neve:");if(!nm)return;\n' +
+  'if(p.mode==="demo"){var par=demoParent(side);if(par.ch.some(function(c){return c.name===nm})){msg("Már van ilyen nevű elem itt: "+nm,true);return}\n' +
+  'par.ch.push(fDir(nm,[]));list(side);msg("Mappa létrehozva: "+nm)}\n' +
+  'else{if(!p.dir){msg("Előbb válassz mappát (📂 Mappa választás)",true);return}\n' +
+  'try{await p.dir.getDirectoryHandle(nm,{create:true});await list(side)}catch(e){msg("Nem sikerült: "+e.message,true)}}}\n' +
+  'async function renD(side){var p=P[side];if(p.sel<0){msg("Előbb jelölj ki egy elemet",true);return}\n' +
+  'var it=p.items[p.sel];var nm=prompt("Új név:",it.name);if(!nm||nm===it.name)return;\n' +
+  'if(p.mode==="demo"){var par=demoParent(side);if(par.ch.some(function(c){return c.name===nm&&c!==it.node})){msg("Már van ilyen nevű elem: "+nm,true);return}\n' +
+  'it.node.name=nm;list(side);msg("Átnevezve: "+nm)}\n' +
+  'else{if(!p.dir){msg("Nincs valódi mappa megnyitva",true);return}\n' +
+  'try{await p.dir.move(it.handle,nm);await list(side)}catch(e){msg("Átnevezés nem sikerült (a böngésző korlátozhatja): "+e.message,true)}}}\n' +
+  'async function delD(side){var p=P[side];if(p.sel<0){msg("Előbb jelölj ki egy elemet",true);return}\n' +
+  'var it=p.items[p.sel];if(!confirm("Törlöd: "+it.name+(it.dir?" (tartalmával együtt)":"")+"?"))return;\n' +
+  'if(p.mode==="demo"){var par=demoParent(side);var ix=par.ch.indexOf(it.node);if(ix>=0)par.ch.splice(ix,1);list(side);msg("Törölve: "+it.name)}\n' +
+  'else{if(!p.dir){msg("Nincs valódi mappa megnyitva",true);return}\n' +
+  'try{await p.dir.removeEntry(it.name,{recursive:it.dir});await list(side)}catch(e){msg("Törlés nem sikerült: "+e.message,true)}}}\n' +
+  'function cloneNode(n){return JSON.parse(JSON.stringify(n))}\n' +
+  'function isInside(node,target){if(node===target)return true;if(!node.d)return false;return node.ch.some(function(c){return isInside(c,target)})}\n' +
+  'function demoCopyInto(srcNode,dstParent,del){var nm=uniqName(dstParent,srcNode.name);\n' +
+  'if(srcNode.d&&del){/* mozgatás: az eredeti ág költöztetése */srcNode.name=nm;dstParent.ch.push(srcNode)}\n' +
+  'else{var cp=cloneNode(srcNode);cp.name=nm;dstParent.ch.push(cp)}\n' +
+  'return nm}\n' +
+  'async function realCopyInto(src,dst,del){\n' +
+  'if(src.dir){var nd=await dst.getDirectoryHandle(src.name,{create:true});\n' +
+  'for await(var kv of src.handle.entries()){var nm=kv[0],h=kv[1];\n' +
+  'if(h.kind==="directory")await realCopyInto({dir:true,handle:h},nd,del);\n' +
+  'else{var fh=await nd.getFileHandle(nm,{create:true});var f=await h.getFile();var w=await fh.createWritable();await w.write(await f.arrayBuffer());await w.close()}}\n' +
+  'if(del)await P._from.dir.removeEntry(src.name,{recursive:true})}\n' +
+  'else{var fh2=await dst.getFileHandle(src.name,{create:true});var f2=await src.handle.getFile();var w2=await fh2.createWritable();await w2.write(await f2.arrayBuffer());await w2.close();\n' +
+  'if(del)await P._from.dir.removeEntry(src.name)}}\n' +
+  'async function copyMove(from,to,del){var p=P[from];if(p.sel<0){msg("Előbb jelölj ki egy elemet a forrás-panelen",true);return}\n' +
+  'var src=p.items[p.sel];var dst=P[to];\n' +
+  'if(dst.mode==="demo"&&p.mode==="demo"){var par=demoParent(to);\n' +
+  'if(src.dir&&del&&isInside(src.node,par)){msg("Mappa nem mozgatható saját almappájába",true);return}\n' +
+  'var nm=demoCopyInto(src.node,par,del);\n' +
+  'if(del){var ix2=p.node.ch.indexOf(src.node);if(ix2>=0)p.node.ch.splice(ix2,1)}\n' +
+  'await list(from);await list(to);msg((del?"Áthelyezve: ":"Másolva: ")+src.name+" → "+nm+(dst.mode==="demo"?" (demó B-panel)":""))}\n' +
+  'else if(p.mode==="real"&&dst.mode==="real"){P._from=p;\n' +
+  'try{await realCopyInto(src,dst.dir,del);await list(from);await list(to);msg((del?"Áthelyezve: ":"Másolva: ")+src.name)}catch(e){msg("Nem sikerült: "+e.message,true)}}\n' +
+  'else{msg("Demó és valódi mappa között nem lehet másolni — mindkét panelt azonos módba kell állítani",true);return}}\n' +
   'function copySel(a,b){copyMove(a,b,false)}\n' +
   'function moveSel(a,b){copyMove(a,b,true)}\n' +
-  'async function openFile(e2){try{var f=await e2.h.getFile();\n' +
+  'function openEntry(side,e2){\n' +
   'var vb=document.getElementById("vbody");var vw=document.getElementById("viewer");\n' +
-  'if(f.type.startsWith("image/")){var im=document.createElement("img");im.src=URL.createObjectURL(f);vb.innerHTML="";vb.appendChild(im)}\n' +
-  'else if(f.type.startsWith("text/")||/\\.(txt|md|js|ts|json|css|html|csv)$/i.test(f.name)){var tx=await f.text();var pr=document.createElement("pre");pr.textContent=tx.slice(0,20000);vb.innerHTML="";vb.appendChild(pr)}\n' +
-  'else{var a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;vb.innerHTML="";vb.appendChild(a);a.textContent="⬇ Letöltés: "+f.name;a.click()}\n' +
-  'vw.style.display="flex"}catch(e){alert("Nem nyitható meg: "+e.message)}}\n' +
+  'if(e2.node){\n' +
+  'if(e2.node.txt!=null){var pr=document.createElement("pre");pr.textContent=e2.node.txt;vb.innerHTML="";vb.appendChild(pr);vw.style.display="flex";return}\n' +
+  'if(e2.node.url){var im=document.createElement("img");im.src=e2.node.url;im.alt=e2.name;vb.innerHTML="";vb.appendChild(im);vw.style.display="flex";return}\n' +
+  'var bx=document.createElement("div");bx.className="vbox";bx.innerHTML="<b>"+e2.name+"</b><br>Médiafájl (demó) — "+fmtSize(e2.node.size)+".<br><small>A demó fájlrendszerben a hang/videó tartalom nincs benne; valódi fájlokkal a 📂 Mappa választás után játszhatók.</small>";vb.innerHTML="";vb.appendChild(bx);vw.style.display="flex";return}\n' +
+  'e2.handle.getFile().then(function(fl){\n' +
+  'if(fl.type.indexOf("image/")===0){var im2=document.createElement("img");im2.src=URL.createObjectURL(fl);vb.innerHTML="";vb.appendChild(im2);vw.style.display="flex"}\n' +
+  'else if(fl.type.indexOf("text/")===0||/\\.(txt|md|js|ts|json|css|html|csv)$/i.test(e2.name)){fl.text().then(function(tx){var pr2=document.createElement("pre");pr2.textContent=tx.slice(0,20000);vb.innerHTML="";vb.appendChild(pr2);vw.style.display="flex"})}\n' +
+  'else{var bx2=document.createElement("div");bx2.className="vbox";bx2.innerHTML="<b>"+e2.name+"</b><br>"+fmtSize(fl.size)+" — típus: "+(fl.type||"ismeretlen")+".<br><small>Nem megnyitható típus.</small>";vb.innerHTML="";vb.appendChild(bx2);vw.style.display="flex"}\n' +
+  '}).catch(function(e){msg("Nem nyitható meg: "+e.message,true)})}\n' +
+  'list("A");list("B");\n' +
   '<\/script>' + TAIL;
 
 export const GAME_TEMPLATES_4: GameTemplate[] = [
@@ -295,5 +381,5 @@ export const GAME_TEMPLATES_4: GameTemplate[] = [
   { id: 'zene', name: 'Zeneszerkesztő', emoji: '🎹', desc: '16-lépéses szekvenszer 6 sávval: dob, basszus, dallam — WebAudió hangok, BPM, véletlen dallam, lejátszófej animációval.', kind: 'app', lang: 'html', code: ZENE },
   { id: 'video', name: 'Videó lejátszó', emoji: '🎬', desc: 'App-sablon: saját videófájlok lejátszása lejátszólistával, sebesség, hangerő, teljes képernyő, gyorsbillentyűk.', kind: 'app', lang: 'html', code: VIDEO },
   { id: 'kep', name: 'Képnézegető', emoji: '🖼️', desc: 'App-sablon: képek megnyitása miniatűr-rácsal, diavetítés, nagyítás, lapozás, letöltés és teljes képernyő.', kind: 'app', lang: 'html', code: KEP },
-  { id: 'fajlkezelo', name: 'Fájlkezelő (TC klón)', emoji: '📁', desc: 'Kétablakos fájlkezelő a File System Access API-val: mappaböngészés, másolás/mozgatás panelek közt, átnevezés, szöveg-képnézegető.', kind: 'app', lang: 'html', code: FAJL },
+  { id: 'fajlkezelo', name: 'Fájlkezelő (TC klón)', emoji: '📁', desc: 'Kétablakos fájlkezelő beépített DEMÓ fájlrendszerrel: mappaböngészés, másolás/mozgatás panelek közt, átnevezés, törlés, szöveg-képnézegető; valódi mappákhoz File System Access.', kind: 'app', lang: 'html', code: FAJL },
 ];
