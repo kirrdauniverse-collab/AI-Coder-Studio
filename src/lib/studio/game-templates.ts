@@ -53,8 +53,24 @@ const SNAKE =
   '}\n' +
   'function draw(){\n' +
   "x.fillStyle='#111827';x.fillRect(0,0,C.width,C.height);\n" +
-  "x.fillStyle='#ef4444';x.fillRect(food.x*S+2,food.y*S+2,S-4,S-4);\n" +
-  "snake.forEach(function(s,i){x.fillStyle=i?'#22c55e':'#4ade80';x.fillRect(s.x*S+1,s.y*S+1,S-2,S-2)});\n" +
+  "x.fillStyle='rgba(34,197,94,0.05)';for(var gy=0;gy<N;gy++)for(var gx=0;gx<N;gx++)if((gx+gy)%2===0)x.fillRect(gx*S,gy*S,S,S);\n" +
+  // alma: piros gömb csillogással + zöld levelecske
+  "x.fillStyle='#ef4444';x.beginPath();x.arc(food.x*S+S/2,food.y*S+S/2,S/2-3,0,7);x.fill();\n" +
+  "x.fillStyle='#fca5a5';x.beginPath();x.arc(food.x*S+S/2-3,food.y*S+S/2-3,3,0,7);x.fill();\n" +
+  "x.fillStyle='#16a34a';x.beginPath();x.ellipse(food.x*S+S/2+3,food.y*S+S/2-S/2+2,4,2.4,0.6,0,7);x.fill();\n" +
+  // kígyó: kerek szelvények váltakozó árnyalattal, fej a haladás irányába néz
+  "var wig=Math.sin(tick/6)*1.5;\n" +
+  "snake.forEach(function(s,i){\n" +
+  "var r=i===0?S/2-1.5:S/2-2.5-Math.min(2,i*0.08);\n" +
+  "x.fillStyle=i===0?'#4ade80':(i%2?'#22c55e':'#16a34a');\n" +
+  "x.beginPath();x.arc(s.x*S+S/2,s.y*S+S/2+(i%2?wig:0),Math.max(3,r),0,7);x.fill();\n" +
+  "if(i>0&&i%3===0){x.fillStyle='rgba(74,222,128,0.5)';x.beginPath();x.arc(s.x*S+S/2-2,s.y*S+S/2-2,2,0,7);x.fill()}});\n" +
+  "var hd=snake[0],hx=hd.x*S+S/2,hy=hd.y*S+S/2;\n" +
+  "var ex=dir.x*4,ey=dir.y*4,px2=dir.y!==0?4.5:2,py2=dir.x!==0?4.5:2;\n" +
+  "x.fillStyle='#fff';x.beginPath();x.arc(hx+ex-px2,hy+ey-py2,3,0,7);x.arc(hx+ex+px2,hy+ey+py2,3,0,7);x.fill();\n" +
+  "x.fillStyle='#111827';x.beginPath();x.arc(hx+ex*1.3-px2,hy+ey*1.3-py2,1.5,0,7);x.arc(hx+ex*1.3+px2,hy+ey*1.3+py2,1.5,0,7);x.fill();\n" +
+  // nyelv villantása
+  "if(tick%14<7){x.strokeStyle='#f43f5e';x.lineWidth=1.6;x.beginPath();x.moveTo(hx+dir.x*S/2,hy+dir.y*S/2);x.lineTo(hx+dir.x*(S/2+5),hy+dir.y*(S/2+5));x.stroke()}\n" +
   "if(dead){x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,0,C.width,C.height)}\n" +
   '}\n' +
   'function loop(){if(!dead&&++tick%4===0)step();draw();requestAnimationFrame(loop)}\n' +
@@ -303,10 +319,12 @@ const FLAPPY =
   'reset();requestAnimationFrame(loop);\n' +
   '<\/script>' + TAIL;
 
-/* ————————————————— 9. PLATFORMER ————————————————— */
+/* ————————————————— 9. PLATFORMER —————————————————
+ * Rajzolt hős (sapkás karakter animált lábakkal), parallax háttér
+ * (felhők, dombok), füves polcok, forgó érmék, célzászló — nem "kocka". */
 const PLAT =
   HEAD + DARK +
-  '#c{background:#0e1a12;border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
+  '#c{background:linear-gradient(#12303f,#0e1a12);border:2px solid #334155;border-radius:8px;max-width:96vw;height:auto}' +
   '.pad{display:flex;gap:8px}' +
   '</style></head><body>\n<h1>🏃 Ugrálós kaland</h1>\n' +
   '<div id="hud">Érmék: <b id="sc">0</b>/5</div>\n' +
@@ -315,25 +333,62 @@ const PLAT =
   "<button onclick='key(\"J\",1)'>⤒ ugrás</button><button onclick='key(\"R\",1)' ontouchstart='key(\"R\",1)' ontouchend='key(\"R\",0)'>▶</button></div>\n" +
   '<script>\n' +
   "var C=document.getElementById('c'),x=C.getContext('2d');\n" +
-  'var p,vx,vy,coins,got,won,keys={};\n' +
+  'var p,vx,vy,coins,got,won,keys={},runT=0,dir=1,dust=[],frame=0,land=0;\n' +
   'var PLATS=[{x:0,y:320,w:640,h:40},{x:90,y:250,w:130,h:14},{x:290,y:210,w:120,h:14},{x:480,y:260,w:130,h:14},{x:380,y:120,w:110,h:14}];\n' +
   'var COINS=[{x:140,y:222},{x:340,y:182},{x:530,y:232},{x:425,y:92},{x:600,y:60}];\n' +
-  'function reset(){p={x:20,y:280,w:24,h:32,on:false};vx=0;vy=0;got=0;won=false;coins=COINS.map(function(c){return {x:c.x,y:c.y,ok:false}});document.getElementById("st").textContent="";hud()}\n' +
+  'function reset(){p={x:20,y:280,w:24,h:32,on:false};vx=0;vy=0;got=0;won=false;runT=0;dir=1;dust=[];frame=0;coins=COINS.map(function(c){return {x:c.x,y:c.y,ok:false}});document.getElementById("st").textContent="";hud()}\n' +
   'function hud(){document.getElementById("sc").textContent=got}\n' +
   'function key(k,v){keys[k]=v}\n' +
+  'function puff(cx,cy,n){for(var i=0;i<n;i++)dust.push({x:cx+(Math.random()*14-7),y:cy+(Math.random()*6-3),r:2+Math.random()*3,life:1})}\n' +
   'function loop(){\n' +
+  'frame++;\n' +
   'if(!won){\n' +
-  'if(keys.L)vx=Math.max(-4,vx-0.6);else if(keys.R)vx=Math.min(4,vx+0.6);else vx*=0.8;\n' +
-  'vy=Math.min(12,vy+0.55);if(keys.J&&p.on){vy=-10.5;p.on=false}\n' +
+  'if(keys.L){vx=Math.max(-4,vx-0.6);dir=-1}else if(keys.R){vx=Math.min(4,vx+0.6);dir=1}else vx*=0.8;\n' +
+  'var wasOn=p.on,fall=vy;\n' +
+  'vy=Math.min(12,vy+0.55);if(keys.J&&p.on){vy=-10.5;p.on=false;puff(p.x+12,p.y+30,4)}\n' +
   'p.x=Math.max(0,Math.min(C.width-p.w,p.x+vx));p.y+=vy;p.on=false;\n' +
   'PLATS.forEach(function(t){if(p.x+p.w>t.x&&p.x<t.x+t.w&&p.y+p.h>t.y&&p.y+p.h<t.y+t.h+Math.max(8,vy)){if(vy>=0){p.y=t.y-p.h;vy=0;p.on=true}}});\n' +
+  'if(!wasOn&&p.on&&fall>5){land=8;puff(p.x+12,p.y+30,6)}\n' +
+  'if(p.on&&Math.abs(vx)>0.5){runT++;if(runT%14===0)puff(p.x+12-dir*10,p.y+30,2)}\n' +
+  'if(land>0)land--;\n' +
   'coins.forEach(function(c){if(!c.ok&&Math.abs(p.x+12-c.x)<20&&Math.abs(p.y+16-c.y)<24){c.ok=true;got++;hud();if(got===5)won=true,document.getElementById("st").textContent="🎉 Minden ér megvan — teljesítve!"}});\n' +
   '}\n' +
-  "x.fillStyle='#0e1a12';x.fillRect(0,0,C.width,C.height);\n" +
-  "x.fillStyle='#334155';PLATS.forEach(function(t){x.fillRect(t.x,t.y,t.w,t.h)});\n" +
-  "x.fillStyle='#fbbf24';coins.forEach(function(c){if(!c.ok){x.beginPath();x.arc(c.x,c.y,9,0,7);x.fill()}});\n" +
-  "x.fillStyle='#22c55e';x.fillRect(620,290,12,30);\n" +
-  "x.fillStyle='#4ade80';x.fillRect(p.x,p.y,p.w,p.h);\n" +
+  'dust=dust.filter(function(d){d.life-=0.04;d.y-=0.4;return d.life>0});\n' +
+  // HÁTTÉR: égszín-gradiens + parallax dombok + felhők
+  'var g=x.createLinearGradient(0,0,0,360);g.addColorStop(0,"#123049");g.addColorStop(0.6,"#1d4150");g.addColorStop(1,"#0e1a12");\n' +
+  'x.fillStyle=g;x.fillRect(0,0,C.width,C.height);\n' +
+  "x.fillStyle='rgba(255,255,255,0.75)';\n" +
+  '[[70,58,1],[300,42,0.8],[540,74,1.15]].forEach(function(cl,i){var cx=(cl[0]-frame*0.12*cl[2])%740;if(cx<-60)cx+=740;var cy=cl[1],s=cl[2];\n' +
+  'x.beginPath();x.arc(cx,cy,16*s,0,7);x.arc(cx+18*s,cy-8*s,12*s,0,7);x.arc(cx+36*s,cy,14*s,0,7);x.arc(cx+16*s,cy+7*s,14*s,0,7);x.fill()});\n' +
+  "x.fillStyle='#16333c';x.beginPath();x.moveTo(0,300);x.lineTo(90,230);x.lineTo(190,300);x.lineTo(320,215);x.lineTo(450,300);x.lineTo(560,245);x.lineTo(640,300);x.lineTo(640,360);x.lineTo(0,360);x.fill();\n" +
+  "x.fillStyle='#1b4046';x.beginPath();x.moveTo(0,340);x.lineTo(140,285);x.lineTo(260,340);x.lineTo(420,280);x.lineTo(540,335);x.lineTo(640,300);x.lineTo(640,360);x.lineTo(0,360);x.fill();\n" +
+  // POLCOK: föld + fű-csík + fűcsomók
+  'PLATS.forEach(function(t,i){\n' +
+  "x.fillStyle='#5b4432';x.fillRect(t.x,t.y,t.w,t.h);\n" +
+  "x.fillStyle='#3d2f22';for(var gy=t.y+4;gy<t.y+t.h;gy+=6){for(var gx=t.x+((gy*7)%14);gx<t.x+t.w;gx+=14)x.fillRect(gx,gy,7,3)}\n" +
+  "x.fillStyle='#3ea552';x.fillRect(t.x,t.y,t.w,5);\n" +
+  "x.fillStyle='#59c96e';for(var fx=t.x+4;fx<t.x+t.w-4;fx+=11)x.fillRect(fx,t.y-3,2,3);\n" +
+  '});\n' +
+  // CÉLZÁSZLÓ a jobb alsó sarokban
+  "x.fillStyle='#8a8f98';x.fillRect(618,258,3,34);\n" +
+  "x.fillStyle='#ef4444';x.beginPath();x.moveTo(621,258);x.lineTo(621+26+Math.sin(frame/20)*3,264);x.lineTo(621,272);x.closePath();x.fill();\n" +
+  // ÉRMÉK: forgó, csillogó
+  'coins.forEach(function(c){if(!c.ok){var sc=Math.abs(Math.sin(frame/12+c.x));\n' +
+  "x.fillStyle='#fbbf24';x.beginPath();x.ellipse(c.x,c.y+Math.sin(frame/10+c.x)*2,9*Math.max(0.35,sc),9,0,0,7);x.fill();\n" +
+  "x.fillStyle='#fde68a';x.beginPath();x.ellipse(c.x-2,c.y-2,3*Math.max(0.3,sc),3,0,0,7);x.fill()}});\n" +
+  // PORSzemcsék
+  "x.fillStyle='rgba(255,255,255,0.5)';dust.forEach(function(d){x.globalAlpha=d.life;x.beginPath();x.arc(d.x,d.y,d.r,0,7);x.fill()});x.globalAlpha=1;\n" +
+  // HŐS: rajzolt karakter — sapka, szemek, test, hintaláb; futásnál lépked, ugrásnál összehúz
+  "(function(){var cx=p.x+12,cy=p.y,leg=Math.sin(runT/4.5)*(p.on&&Math.abs(vx)>0.5?5:0),squash=p.on?0:(land>0?3:0),f=dir;\n" +
+  'x.save();x.translate(cx,cy+32+squash);x.scale(f,1);x.translate(-12,-32);\n' +
+  "x.fillStyle='#2563eb';x.fillRect(6,30-leg,6,6+leg);x.fillRect(12,30+leg,6,6-leg);\n" + // lábak
+  "x.fillStyle='#dc2626';x.fillRect(5,16,14,14);x.fillRect(4,20,16,4);\n" + // póló+öv
+  "x.fillStyle='#f5d0a9';x.fillRect(8,6,10,10);\n" + // arc
+  "x.fillStyle='#ef4444';x.fillRect(6,2,14,5);x.fillRect(2,4,9,4);\n" + // sapka+csőrsapka
+  "x.fillStyle='#fff';x.fillRect(10,10,3,3);x.fillRect(15,10,3,3);\n" +
+  "x.fillStyle='#111827';x.fillRect(11.5,11,1.6,1.6);x.fillRect(16.5,11,1.6,1.6);\n" +
+  "x.fillStyle='#f5d0a9';x.fillRect(19,18+Math.sin(runT/4.5)*3,5,4);\n" + // kar
+  'x.restore();})();\n' +
   'requestAnimationFrame(loop)}\n' +
   "addEventListener('keydown',function(e){if(e.key==='ArrowLeft')keys.L=true;if(e.key==='ArrowRight')keys.R=true;if(e.key==='ArrowUp'||e.key===' ')keys.J=true});\n" +
   "addEventListener('keyup',function(e){if(e.key==='ArrowLeft')keys.L=false;if(e.key==='ArrowRight')keys.R=false;if(e.key==='ArrowUp'||e.key===' ')keys.J=false});\n" +

@@ -453,6 +453,16 @@ export const useStudio = create<StudioState>((set, get) => ({
     const p = get().cur();
     if (!p) return false;
     const lang = langHint && LANG_MAP[langHint] ? (LANG_MAP[langHint] as LangKey) : undefined;
+    // VÉDELEM: ha a szöveg nem tartalmaz kód-jeleket (pl. tervező/magyarázó szöveg),
+    // NE írja felül a futtatható kódot — az előnézetben így sosem jelenik meg AI-próza.
+    if (!lang) {
+      const head = code.slice(0, 600);
+      const looksLikeCode = /<[a-z!\/]|function|=>|def |class |import |const |let |var |console\.|[{};]\s*$/m.test(head);
+      if (!looksLikeCode) {
+        toast.info('A válasz nem kód, hanem magyarázó szöveg — a fájl érintetlen maradt', { duration: 6000 });
+        return false;
+      }
+    }
     const mainId = p.files[0]?.id;
     if (!mainId) return false;
     set((s) => ({

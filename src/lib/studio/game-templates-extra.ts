@@ -4,6 +4,8 @@
  * A mozgó figurák mindig a mozgás irányába néznek (canvas-rajzolással). */
 
 import type { LangKey } from './types';
+import { GAME_TEMPLATES_3 } from './game-templates-extra2';
+import { GAME_TEMPLATES_4 } from './game-templates-extra3';
 
 export interface GameTemplate {
   id: string;
@@ -983,6 +985,10 @@ export const EXTRA_TEMPLATES: GameTemplate[] = [
   { id: 'kanban', name: 'Kanban-mini', emoji: '🗂️', desc: 'App-sablon: három oszlopos teendő-tábla kártya-mozgatással és localStorage-mentéssel.', kind: 'app', lang: 'html', code: KANBAN },
   { id: 'visszaszam', name: 'Visszaszámláló', emoji: '⏳', desc: 'App-sablon: dátum/időpontig számol nap-órán-perc-mp bontásban, lejáratkor csengővel.', kind: 'app', lang: 'html', code: VISSZASZAM },
   { id: 'sorsolo', name: 'Sorsoló gép', emoji: '🎪', desc: 'App-sablon: névsorból sorsol animációval, kihúzott nevekkel, körönkénti újrakeveréssel.', kind: 'app', lang: 'html', code: SORSOLO },
+  // 3. csomag: fejlett játék-demók (3D FPS, verseny, 2 játékos, multiplayer, osztott képernyő)
+  ...GAME_TEMPLATES_3,
+  // 4. csomag: médiás és fájlkezelő appok (Android PWA, zeneszerkesztő, videó, kép, TC-klón)
+  ...GAME_TEMPLATES_4,
 ];
 
 

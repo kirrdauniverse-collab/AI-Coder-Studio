@@ -186,9 +186,13 @@ export default function WorkflowTab() {
                     size="sm"
                     className="h-6 text-[10.5px] px-2 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold"
                     onClick={() => {
-                      const code = block ? block.code : s.result;
-                      const langHint = block?.lang;
-                      if (st.applyCode(code, langHint)) {
+                      // KÓDBLOKK NÉLKÜL nem illesztünk be semmit: a tervező/magyarázó
+                      // szöveg NE kerüljön a kódfájlba, hogy az előnézet mindig játék/app maradjon
+                      if (!block) {
+                        toast.info('Ez a válasz nem tartalmaz kódblokkot (tervező szöveg) — a kód érintetlen maradt', { duration: 6000 });
+                        return;
+                      }
+                      if (st.applyCode(block.code, block.lang)) {
                         toast.success('Kód beillesztve a szerkesztőbe');
                         st.setView('code');
                       }
@@ -246,7 +250,14 @@ export default function WorkflowTab() {
               onClick={() => {
                 const last = done[done.length - 1];
                 const b = extractCode(last.result);
-                if (st.applyCode(b ? b.code : last.result, b?.lang)) {
+                // ha az utolsó lépés nem kódblokkal zárult, az előző kódblokkos lépésből illesztünk be
+                const fallback = b ? null : [...done].reverse().find((x) => extractCode(x.result)) || null;
+                const cb = b || (fallback ? extractCode(fallback.result) : null);
+                if (!cb) {
+                  toast.info('Egyik kész lépés sem tartalmaz kódblokkot — a kód érintetlen maradt', { duration: 6000 });
+                  return;
+                }
+                if (st.applyCode(cb.code, cb.lang)) {
                   toast.success('Kód beillesztve a szerkesztőbe');
                   st.setView('code');
                 }

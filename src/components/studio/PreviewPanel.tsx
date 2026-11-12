@@ -25,15 +25,14 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
   const clearLogs = useStudio((s) => s.clearLogs);
   const [pyResult, setPyResult] = useState<{ nonce: number; text: string } | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState<number>(() => {
+    // mentett nagyítás betöltése render közben (nincs effect-setState)
+    if (typeof window === 'undefined') return 100;
+    const saved = Number(localStorage.getItem('ks-zoom') || '100');
+    return ZOOMS.includes(saved) ? saved : 100;
+  });
   // Függőleges kijelzőn a konzol az előnézet ALATT sorakozik, nem mellette
   const desktopLayout = useDesktopLayout();
-
-  // nagyítás visszaállítása a mentett értékről
-  useEffect(() => {
-    const saved = Number(localStorage.getItem('ks-zoom') || '100');
-    if (ZOOMS.includes(saved)) setZoom(saved);
-  }, []);
 
   const stepZoom = (dir: 1 | -1) => {
     const i = ZOOMS.indexOf(zoom);
