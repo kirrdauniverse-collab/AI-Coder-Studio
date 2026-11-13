@@ -320,3 +320,28 @@ előző munkamenet RETROHUB-review része erre a projektre nem vonatkozik.
 - Projekt-import ZIP-ből (az export párja).
 - Angol nyelvváltó (ha szükséges).
 ════════════════════════════════════════════════════════════════════
+
+════════════════════════════════════════════════════════════════════
+GYORSJAVÍTÁS (hotfix) — 2026-11-13: Előnézet indítás helyreállítása
+────────────────────────────────────────────────────────────────────
+HIBA: A Preview (előnézet) nem indult el — a platform boot-szkriptje
+      (.zscripts/dev.sh) `bun run db:push`-ot futtat a dev szerver
+      előtt (set -euo pipefail), a 0.3.0-s Prisma-takarítás viszont
+      eltávolította a `db:push` scriptet → a boot-lépés hibával megszakadt,
+      a dev szerver nem indult el, a 81-es Caddy-gateway üres 3000-es
+      portot proxyzott (üres előnézet, „nem indul, fájlok se látszanak").
+
+JAVÍTÁS:
+- package.json: vissza a `db:push` script — `bun scripts/ensure-db.ts`
+- ÚJ scripts/ensure-db.ts: üres, érvényes SQLite fájlt hoz létre a
+  DATABASE_URL-ben (vagy alapból db/custom.db) megadott útvonalon;
+  az app adatai továbbra is a böngésző localStorage-ában élnek, sémára
+  nincs szükség — csak a platform boot- és deploy-folyamatának
+  létezés-ellenőrzését elégíti ki. Boot- és deploy-mód (DATABASE_URL)
+  is tesztelve, exit 0.
+- db/custom.db: érvényes SQLite (8192 B) — a deploy-csomagoló
+  (database-runtime-build.sh) másolhatja, az éles start.sh nem áll le.
+
+ELLENŐRZÉS: teljes .zscripts/dev.sh szimuláció végigfut (bun install →
+db:push → dev szerver → health check → exit 0), a szerver HTTP 200.
+27/27 bun teszt, ESLint tiszta.

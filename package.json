@@ -7,7 +7,8 @@
     "build": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
-    "test": "bun test"
+    "test": "bun test",
+    "db:push": "bun scripts/ensure-db.ts"
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",
