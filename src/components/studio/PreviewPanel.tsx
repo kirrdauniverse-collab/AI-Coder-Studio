@@ -14,7 +14,9 @@ import { previewDoc, pre, pyRunnerDoc } from '@/lib/studio/preview';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { useDesktopLayout } from '@/hooks/use-desktop-layout';
 import { Button } from '@/components/ui/button';
-import { ExternalLink, RefreshCw, Bug, ZoomIn, ZoomOut } from 'lucide-react';
+import { ExternalLink, RefreshCw, Bug, ZoomIn, ZoomOut, Camera } from 'lucide-react';
+import { requestScreenshot } from '@/lib/studio/screenshot';
+import { toast } from 'sonner';
 
 const ZOOMS = [50, 75, 100, 125, 150];
 
@@ -119,6 +121,16 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
     // ha még nem ready, a py-ready üzenet indítja a futtatást
   }, [previewNonce, sendPy]);
 
+  const captureShot = async () => {
+    const shot = await requestScreenshot(frameRef.current?.contentWindow, { timeoutMs: 2000 });
+    if (shot.ok) {
+      useStudio.getState().setLastScreenshot(shot.dataUrl, 'kézi képernyőkép');
+      toast.success('Képernyőkép mentve — a kritikus/tesztelő lépés látó modellje megkapja');
+    } else {
+      toast.error('Képernyőkép nem sikerült: ' + shot.error + ' (canvas-alapú játéknál működik)', { duration: 8000 });
+    }
+  };
+
   const openNewWindow = () => {
     if (!doc) {
       if (main) alert('Ez a nyelv nem nyitható új ablakban (Python: csak a sandboxolt előnézetben fut)');
@@ -171,6 +183,12 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
         </div>
         <Button variant="ghost" size="icon" className="size-6 text-zinc-400" title="Előnézet frissítése" onClick={() => useStudio.getState().refreshPreview()}>
           <RefreshCw className="size-3.5" />
+        </Button>
+        {project?.lastScreenshot && (
+          <img src={project.lastScreenshot.dataUrl} alt="Utolsó képernyőkép" title={'Utolsó képernyőkép: ' + new Date(project.lastScreenshot.at).toLocaleTimeString('hu-HU')} className="h-6 w-10 object-cover rounded border border-zinc-700" />
+        )}
+        <Button variant="ghost" size="icon" className="size-6 text-zinc-400" title="Képernyőkép az előnézetből (canvas) — kritikus lépéshez csatolódik" onClick={captureShot}>
+          <Camera className="size-3.5" />
         </Button>
         <Button variant="ghost" size="icon" className="size-6 text-zinc-400" title="Megnyitás új ablakban" onClick={openNewWindow}>
           <ExternalLink className="size-3.5" />

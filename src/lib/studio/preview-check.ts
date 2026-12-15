@@ -9,11 +9,14 @@
  * a lépésen látszik. */
 
 import { normalizeModuleCode, previewDoc } from './preview';
+import { requestScreenshot } from './screenshot';
 import type { Project } from './types';
 
 export interface CheckResult {
   errors: string[];
   warnings: string[];
+  screenshot?: string; // előnézet canvas-képe dataURL-ként, ha sikerült (3. kör)
+  screenshotError?: string;
 }
 
 /** Inline <script> tartalmak kinyerése HTML-ből (src-s szkriptek nélkül). */
@@ -84,10 +87,13 @@ export function staticCheck(p: Project): CheckResult {
 /** Futtatási ellenőrzés böngészőben: rejtett, sandboxolt iframe-ben fut az
  *  előnézet, a konzolhibákat `waitMs` ideig gyűjtjük. Node/tesztkörnyezetben
  *  (nincs document) üres hibalistát ad — a statikus ellenőrzés ott is fut. */
-export function runtimeCheck(p: Project, waitMs = 2500): Promise<string[]> {
-  if (typeof document === 'undefined') return Promise.resolve([]);
+export async function runtimeCheckDetailed(
+  p: Project,
+  waitMs = 2500
+): Promise<{ errors: string[]; screenshot?: string; screenshotError?: string }> {
+  if (typeof document === 'undefined') return { errors: [], screenshotError: 'képernyőkép csak böngészőben készíthető' };
   const doc = previewDoc(p);
-  if (!doc) return Promise.resolve([]);
+  if (!doc) return { errors: [], screenshotError: 'nincs futtatható előnézet' };
   return new Promise((resolve) => {
     const errors: string[] = [];
     const iframe = document.createElement('iframe');
@@ -104,21 +110,37 @@ export function runtimeCheck(p: Project, waitMs = 2500): Promise<string[]> {
     };
     window.addEventListener('message', onMsg);
     document.body.appendChild(iframe);
-    setTimeout(() => {
+    setTimeout(async () => {
+      // képernyőkép a futó előnézetből (canvas), mielőtt lebontjuk
+      let screenshot: string | undefined;
+      let screenshotError: string | undefined;
+      try {
+        const shot = await requestScreenshot(iframe.contentWindow, { timeoutMs: 1500 });
+        if (shot.ok) screenshot = shot.dataUrl;
+        else screenshotError = shot.error;
+      } catch (e) {
+        screenshotError = e instanceof Error ? e.message : String(e);
+      }
       window.removeEventListener('message', onMsg);
       iframe.remove();
-      resolve(errors.slice(0, 10));
+      resolve({ errors: errors.slice(0, 10), screenshot, screenshotError });
     }, waitMs);
   });
+}
+
+export async function runtimeCheck(p: Project, waitMs = 2500): Promise<string[]> {
+  return (await runtimeCheckDetailed(p, waitMs)).errors;
 }
 
 /** Teljes ellenőrzés: statikus + (böngészőben) futtatási. */
 export async function checkProject(p: Project): Promise<CheckResult> {
   const stat = staticCheck(p);
-  const runtime = await runtimeCheck(p);
+  const runtime = await runtimeCheckDetailed(p);
   return {
-    errors: [...new Set([...stat.errors, ...runtime.map((e) => 'Futási hiba: ' + e)])],
+    errors: [...new Set([...stat.errors, ...runtime.errors.map((e) => 'Futási hiba: ' + e)])],
     warnings: stat.warnings,
+    screenshot: runtime.screenshot,
+    screenshotError: runtime.screenshotError,
   };
 }
 

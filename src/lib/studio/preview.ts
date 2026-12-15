@@ -4,6 +4,7 @@
  * beágyazásra kerülnek (srcDoc-ban mindennek egy fájlban kell lennie). */
 
 import { CDN, LANGS } from './constants';
+import { CAPTURE_SCRIPT } from './screenshot';
 import type { Project, ProjectFile } from './types';
 
 export const HOOK_JS =
@@ -17,14 +18,14 @@ export function pre(t: string, note?: string): string {
 
 function jsDoc(code: string): string {
   const safe = code.replace(new RegExp('<' + '/script', 'gi'), '<\\/script');
-  return `<!doctype html><html><body><script>${HOOK_JS}<\/script><script>${safe}<\/script></body></html>`;
+  return `<!doctype html><html><body><script>${HOOK_JS}<\/script><script>${CAPTURE_SCRIPT}<\/script><script>${safe}<\/script></body></html>`;
 }
 
 /* HTML-előnézet: a konzol-híd (HOOK_JS) beinjektálása a dokumentum elejére,
  * hogy a játéksablonok hibái is eljussanak a stúdió konzoljába, és az
  * iteratív „Hiba javítása" HTML-nél se legyen vak. (1. kör, 3. tétel) */
 export function htmlDoc(html: string): string {
-  const hook = `<script>${HOOK_JS}<\/script>`;
+  const hook = `<script>${HOOK_JS}<\/script><script>${CAPTURE_SCRIPT}<\/script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + hook);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + hook);
   return hook + html;
@@ -82,7 +83,7 @@ function babelDoc(code: string, mode: 'react' | 'ts'): string {
 <script src="${CDN.react}"><\/script>
 <script src="${CDN.reactdom}"><\/script>
 <script src="${CDN.babel}"><\/script>
-<script>${HOOK_JS}
+<script>${HOOK_JS}<\/script><script>${CAPTURE_SCRIPT}<\/script><script>
 (function(){
 const src = ${src};
 try {
@@ -181,7 +182,7 @@ export const PYODIDE_CDN = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodid
 export function pyRunnerDoc(): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>body{font:13px ui-monospace,monospace;color:#ddd;background:#111;margin:0;padding:10px}pre{white-space:pre-wrap;margin:0}</style></head><body><pre id="out">Python futtató betöltése…</pre>
 <script src="${PYODIDE_CDN}"><\/script>
-<script>${HOOK_JS}
+<script>${HOOK_JS}<\/script><script>${CAPTURE_SCRIPT}<\/script><script>
 (function(){
 var out = document.getElementById('out');
 var pyP = null;
