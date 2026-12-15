@@ -626,7 +626,9 @@ export function acceptanceReport(def: BenchmarkDef, input: BenchmarkOutputInput)
             ? auto(false, `csak ${smoke.levelCols} csempe széles pálya ismerhető fel — Mario-mércéhez rövid`)
             : manual('pályaméret statikusan nem mérhető (kódból épített pálya lehet)');
       case 'sounds-music':
-        return auto(smokeOk('sounds') && smokeById.get('music')?.status !== 'fail', ev('sounds') + '; ' + ev('music'));
+        // A zene hiánya nem „figyelmeztetés szintű” a Mario-mércénél:
+        // hangok zene nélkül nem teljesítik a pontot.
+        return auto(smokeOk('sounds') && smokeOk('music'), ev('sounds') + '; ' + ev('music'));
       case 'goal':
         return /goal|cél|zászló|zaszló|kapu|kijárat|kijarat|finish/i.test(code)
           ? manual('céljelzés van a kódban, elérhetősége csak végigjátszással bizonyítható')
