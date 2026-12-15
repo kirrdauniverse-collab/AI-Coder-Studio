@@ -7,7 +7,7 @@
  * a Python sandboxolt iframe-ben fut (Pyodide, allow-same-origin nélkül),
  * postMessage-protokollal — a generált kód nem éri el a kulcsokat. */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStudio } from '@/lib/studio/store';
 import { LANGS } from '@/lib/studio/constants';
 import { previewDoc, pre, pyRunnerDoc } from '@/lib/studio/preview';
@@ -51,7 +51,7 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
 
   // Python futtatás küldése a sandboxolt iframe-nek, időkorláttal:
   // végtelen ciklusnál az iframe újratöltődik, a stúdió nem fagy le.
-  const sendPy = () => {
+  const sendPy = useCallback(() => {
     const st = useStudio.getState();
     const p = st.projects.find((x) => x.id === st.activeId);
     const m = p ? p.files.find((f) => f.id === p.activeFileId) || p.files[0] : undefined;
@@ -69,9 +69,7 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
       setPyFrameKey((k) => k + 1);
     }, 45000);
     win.postMessage({ ks: 'py-run', code: m.code }, '*');
-  };
-  const sendPyRef = useRef(sendPy);
-  sendPyRef.current = sendPy;
+  }, [addLog]);
 
   // napló és Python-protokoll fogadása az iframe-ből — FORRÁS-ELLENŐRZÉSSEL:
   // csak a saját előnézeti iframe-ünktől fogadunk üzenetet, így idegen/korábbi
@@ -85,7 +83,7 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
         addLog(d.t || 'log', (d.a || []).join(' '));
       } else if (d.ks === 'py-ready') {
         pyReadyRef.current = true;
-        sendPyRef.current();
+        sendPy();
       } else if (d.ks === 'py-done') {
         pyBusyRef.current = false;
         setPyBusy(false);
@@ -94,7 +92,7 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
     };
     window.addEventListener('message', h);
     return () => window.removeEventListener('message', h);
-  }, [addLog]);
+  }, [addLog, sendPy]);
 
   // nem-Python dokumentum levezetése render közben (gépelésre élő frissülés)
   const doc = project && main && runner !== 'py' ? previewDoc(project) || pre(main.code, 'Ez a nyelv böngészőben nem futtatható. A szerkesztés és a mentés működik.') : null;
@@ -109,14 +107,17 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
     if (pyBusyRef.current) {
       pyBusyRef.current = false;
       pyReadyRef.current = false;
+      // Az iframe (külső rendszer) szinkronizálása a nonce-hoz: beragadt
+      // futás megszakítása újratöltéssel — szándékos effect-állapotváltás.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPyBusy(false);
       if (pyTimerRef.current) clearTimeout(pyTimerRef.current);
       setPyFrameKey((k) => k + 1); // újratöltés után py-ready → automatikus futtatás
     } else if (pyReadyRef.current) {
-      sendPyRef.current();
+      sendPy();
     }
     // ha még nem ready, a py-ready üzenet indítja a futtatást
-  }, [previewNonce]);
+  }, [previewNonce, sendPy]);
 
   const openNewWindow = () => {
     if (!doc) {
