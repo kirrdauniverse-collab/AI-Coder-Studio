@@ -74,10 +74,16 @@ export const MAX_SOUND_SPECS = 8;
 
 function kindInstruction(step: WfStep): string {
   if (step.kind === 'image') {
-    return `\n\nFONTOS: sprite/objektum-készletet tervezz egységes stílusban (style bible). A válasz végén soronként adj legfeljebb ${MAX_IMAGE_SPECS} képpromptot pontosan ebben a formában: IMAGE: fajlnev.png | szerep (pl. főhős sprite, ellenfél sprite-sheet 4x2 8fps) | angol képprompt. Sprite-nál egyszínű (magenta) hátteret kérj a promptban, hogy átlátszóvá tehető legyen; animált szereplőnél sprite-sheet rácsot adj meg (pl. 4x2). Háttér/textúra szerepnél teljes képet kérj. Ezekből valódi képek készülnek asszetként, mindegyik ugyanazzal a style bible-lel.`;
+    return `\n\nFONTOS: sprite/objektum-készletet tervezz egységes stílusban (style bible). A válasz végén soronként adj legfeljebb ${MAX_IMAGE_SPECS} képpromptot pontosan ebben a formában: IMAGE: fajlnev.png | szerep (pl. főhős sprite, ellenfél sprite-sheet 4x2 8fps) | angol képprompt. Sprite-nál egyszínű (magenta) hátteret kérj a promptban, hogy átlátszóvá tehető legyen; animált szereplőnél sprite-sheet rácsot adj meg (pl. 4x2). Háttér/textúra szerepnél teljes képet kérj. Ezekből valódi képek készülnek asszetként, mindegyik ugyanazzal a style bible-lel. Ebben a lépésben NE írj kódot vagy HTML-t — csak rövid bevezető és az IMAGE: sorok kellenek.`;
   }
   if (step.kind === 'sound') {
-    return `\n\nFONTOS: a válasz végén soronként sorold fel a hangokat (legfeljebb ${MAX_SOUND_SPECS}) pontosan ebben a formában: SOUND: fajlnev.wav | tipus — tipus: ugras, pont, talalat, vesztes, gyozelem, katt, dallam. Ezekből valódi WAV hangfájlok készülnek asszetként.`;
+    return `\n\nFONTOS: a válasz végén soronként sorold fel a hangokat (legfeljebb ${MAX_SOUND_SPECS}) pontosan ebben a formában: SOUND: fajlnev.wav | tipus — tipus: ugras, pont, talalat, vesztes, gyozelem, katt, dallam. Ezekből valódi WAV hangfájlok készülnek asszetként. Ebben a lépésben NE írj kódot vagy HTML-t — csak rövid bevezető és a SOUND: sorok kellenek (a játékkód külön lépésben készül).`;
+  }
+  if (step.kind === 'code') {
+    // A csonkolt kódlépés a Mario-futás legdrágább hibája volt: a modell
+    // 20k+ karakteres játékot kezdett, a tokenlimit félbevágta, és nem
+    // maradt futtatható fájl. Tömör, lezárt kódblokk kell.
+    return '\n\nFONTOS: a kód legyen tömör és TELJES: egyetlen lezárt kódblokk, legfeljebb kb. 14000 karakter. Inkább rövidebb, de végigjátszható játék, mint félbevágott nagy. Ne írj hosszú magyarázatot a kód elé/után. Ha egy asszet hiányzik, procedurális (canvas-rajzolt) tartalékkal helyettesítsd, hogy a játék asszet nélkül is fusson.';
   }
   return '';
 }
@@ -158,7 +164,7 @@ export async function executeStep(opts: {
   const shotForCritic = wantsCritic && p.lastScreenshot?.dataUrl && isVisionCapableModel(model, step.pid)
     ? p.lastScreenshot.dataUrl
     : undefined;
-  const detailed = await callProviderDetailed(step.pid, model, [
+  let detailed = await callProviderDetailed(step.pid, model, [
     { role: 'system', content: systemPrompt },
     {
       role: 'user',
@@ -167,6 +173,33 @@ export async function executeStep(opts: {
         : user,
     },
   ], signal);
+  // Csonkolt kódlépés: egy újrapróbálás kifejezetten tömör kóddal.
+  // A félbevágott, lezáratlan kódblokk nem futtatható és nem ellenőrizhető
+  // — korábban ilyenkor a lépés némán „kész” lett használhatatlan kóddal,
+  // és csak a kritikus mondta ki, hogy 0/10 (2026-12-15 Mario-futás).
+  if (step.kind === 'code' && detailed.truncated) {
+    opts.onProgress?.('A kódválasz csonkolt, újrapróbálás tömör kóddal…');
+    try {
+      const retry = await callProviderDetailed(step.pid, model, [
+        { role: 'system', content: systemPrompt },
+        {
+          role: 'user',
+          content:
+            user +
+            '\n\nFIGYELEM: az előző próbálkozásod a tokenlimit miatt félbevágódott, használhatatlan. Most írj LÉNYEGESEN rövidebb, tömör, de teljes és lezárt kódot: legfeljebb kb. 10000 karakter, minimális magyarázat, procedurális rajzolás a díszítő részletek helyett. A játszható mag (bemenet, fizika, ütközés, cél, HUD) kötelező, minden más elhagyható.',
+        },
+      ], signal);
+      if (!retry.truncated && (extractCode(retry.text) || extractPathBlocks(retry.text).length)) {
+        detailed = {
+          ...retry,
+          note: '⚠️ Az első kódválasz csonkolt volt, ezért tömör kóddal újrapróbáltam — ez a második, teljes változat.' + (retry.note ? '\n' + retry.note : ''),
+        };
+      }
+    } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') throw e;
+      // az újrapróbálás hibája nem írja felül az eredeti eredményt
+    }
+  }
   let result = (detailed.truncated ? detailed.text + TRUNCATION_NOTICE : detailed.text).trim();
   if (detailed.note) result += '\n\n' + detailed.note;
   const structured = parseStructured(result) || undefined;
@@ -311,6 +344,14 @@ export async function executeStep(opts: {
       } else {
         result += '\n\n✅ Automatikus ellenőrzés: hibátlan (szintaxis + asszet-hivatkozások' + (typeof document !== 'undefined' ? ' + futtatási próba' : '') + ').';
       }
+    } else if (step.kind === 'code') {
+      // Nincs teljes, lezárt kódblokk: ez nem „kész” lépés. Őszinte hiba,
+      // a workflow megáll, a felhasználó modellt válthat / újrapróbálhat.
+      error =
+        'A kódlépés nem adott teljes, lezárt kódblokkot' +
+        (detailed.truncated ? ' (a válasz tokenlimit miatt csonkolt, a tömör újrapróbálás sem segített)' : '') +
+        ' — futtasd újra a lépést (↻), akár nagyobb limitű modellel.';
+      result += '\n\n❌ **' + error + '**';
     }
   }
 

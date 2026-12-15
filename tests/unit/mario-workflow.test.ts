@@ -44,8 +44,8 @@ function installBrowserShims(keys: Record<string, string> = {}) {
   };
 }
 
-function chatResponse(text: string): Response {
-  return new Response(JSON.stringify({ choices: [{ message: { content: text }, finish_reason: 'stop' }] }), {
+function chatResponse(text: string, finishReason = 'stop'): Response {
+  return new Response(JSON.stringify({ choices: [{ message: { content: text }, finish_reason: finishReason }] }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });
@@ -209,6 +209,61 @@ describe('workflow lépések (mockolt modell)', () => {
     expect(MAX_SOUND_SPECS).toBe(8);
     expect(outcome.assets.length).toBe(8);
     expect(outcome.result).toContain('kimaradt: hang8.wav');
+  });
+
+  test('csonkolt kódlépés: tömör újrapróbálás, teljes kód kerül az eredménybe', async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      if (calls === 1) return chatResponse('```html\n<html><body><canvas></canvas><script>const x=', 'length');
+      return chatResponse('```html\n<html><body><canvas id="c"></canvas><script>const coin=1;</script></body></html>\n```');
+    }) as typeof fetch;
+    const outcome = await executeStep({
+      project: testProject(),
+      step: step('code', 'Kód: írd meg a játékot'),
+      index: 4,
+      allSteps: [],
+      systemPrompt: 'teszt',
+      signal: new AbortController().signal,
+      fallbackModel: 'teszt-modell',
+    });
+    expect(calls).toBe(2);
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.truncated).toBe(false);
+    expect(outcome.result).toContain('const coin=1');
+    expect(outcome.result).toContain('tömör kóddal újrapróbáltam');
+  });
+
+  test('kétszer csonkolt kódlépés őszinte hibát ad, nem „kész”', async () => {
+    globalThis.fetch = (async () => chatResponse('```html\n<html><script>const x=', 'length')) as typeof fetch;
+    const outcome = await executeStep({
+      project: testProject(),
+      step: step('code', 'Kód: írd meg a játékot'),
+      index: 4,
+      allSteps: [],
+      systemPrompt: 'teszt',
+      signal: new AbortController().signal,
+      fallbackModel: 'teszt-modell',
+    });
+    expect(outcome.error).toContain('nem adott teljes, lezárt kódblokkot');
+  });
+
+  test('hanglépés promptja tiltja a kódot/HTML-t', async () => {
+    let seenPrompt = '';
+    globalThis.fetch = (async (_url: string, init: { body: string }) => {
+      seenPrompt = (JSON.parse(init.body) as { messages: { content: string }[] }).messages.map((m) => m.content).join('\n');
+      return chatResponse('SOUND: ugras.wav | ugras | 440');
+    }) as typeof fetch;
+    await executeStep({
+      project: testProject(),
+      step: step('sound', 'Hangok és zene: készíts effekteket'),
+      index: 3,
+      allSteps: [],
+      systemPrompt: 'teszt',
+      signal: new AbortController().signal,
+      fallbackModel: 'teszt-modell',
+    });
+    expect(seenPrompt).toContain('NE írj kódot vagy HTML-t');
   });
 
   test('kódlépés auto-beillesztése a store-ban (kritikus a generált kódot látja)', async () => {
