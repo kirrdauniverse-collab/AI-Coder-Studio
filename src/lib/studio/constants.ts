@@ -13,10 +13,11 @@ export interface ProviderDef {
   keyHelp?: string; // hol szerezhető kulcs, mit ad
   models: [string, string, string][]; // [azonosító, név, feladat: text|code|vision]
   dyn?: boolean; // a modelllista dinamikusan lekérdezhető
+  maxTokens?: number; // kimeneti tokenlimit kérésenként (szolgáltató-képességhez igazítva)
 }
 
 export const PROVIDERS: Record<string, ProviderDef> = {
-  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: true, dyn: true, models: [
+  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['openrouter/free', 'Ingyenes automatikus router', 'text'],
     ['deepseek/deepseek-chat-v3.1:free', 'DeepSeek V3.1 (ingyenes)', 'text'],
     ['deepseek/deepseek-r1:free', 'DeepSeek R1 (ingyenes)', 'text'],
@@ -29,7 +30,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['anthropic/claude-3.5-sonnet', 'Claude 3.5 Sonnet', 'text'],
     ['google/gemini-2.0-flash-001', 'Gemini 2.0 Flash', 'text'],
   ] },
-  mistral: { name: 'Mistral', base: 'https://api.mistral.ai/v1', key: true, dyn: true, models: [
+  mistral: { name: 'Mistral', base: 'https://api.mistral.ai/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['codestral-latest', 'Codestral', 'code'],
     ['devstral-medium-latest', 'Devstral (kódügynök)', 'code'],
     ['mistral-large-latest', 'Mistral Large 2', 'text'],
@@ -39,7 +40,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['pixtral-large-latest', 'Pixtral Large', 'vision'],
     ['ministral-8b-latest', 'Ministral 8B', 'text'],
   ] },
-  openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', key: true, dyn: true, models: [
+  openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['gpt-5', 'GPT-5', 'text'],
     ['gpt-5-mini', 'GPT-5 Mini', 'text'],
     ['gpt-4o', 'GPT-4o', 'text'],
@@ -51,7 +52,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['o3-mini', 'o3 Mini (gondolkodó)', 'code'],
     ['o4-mini', 'o4 Mini (gondolkodó)', 'code'],
   ] },
-  google: { name: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta', key: true, dyn: true, models: [
+  google: { name: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta', key: true, maxTokens: 8192, dyn: true, models: [
     ['gemini-2.5-pro', 'Gemini 2.5 Pro', 'text'],
     ['gemini-2.5-flash', 'Gemini 2.5 Flash', 'text'],
     ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash-Lite', 'text'],
@@ -60,17 +61,17 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['gemini-1.5-pro-latest', 'Gemini 1.5 Pro', 'text'],
     ['gemini-1.5-flash-latest', 'Gemini 1.5 Flash', 'text'],
   ] },
-  deepseek: { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', key: true, models: [
+  deepseek: { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', key: true, maxTokens: 8192, models: [
     ['deepseek-chat', 'DeepSeek Chat (V3.1)', 'text'],
     ['deepseek-reasoner', 'DeepSeek R1 (gondolkodó)', 'text'],
   ] },
-  grok: { name: 'xAI Grok', base: 'https://api.x.ai/v1', key: true, dyn: true, models: [
+  grok: { name: 'xAI Grok', base: 'https://api.x.ai/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['grok-4', 'Grok 4', 'text'],
     ['grok-3', 'Grok 3', 'text'],
     ['grok-3-mini', 'Grok 3 Mini', 'text'],
     ['grok-2-1212', 'Grok 2', 'text'],
   ] },
-  qwen: { name: 'Qwen (DashScope)', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', key: true, dyn: true, models: [
+  qwen: { name: 'Qwen (DashScope)', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['qwen-max', 'Qwen Max', 'text'],
     ['qwen-plus', 'Qwen Plus', 'text'],
     ['qwen-flash', 'Qwen Flash', 'text'],
@@ -78,7 +79,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['qwen3-coder-plus', 'Qwen3 Coder', 'code'],
     ['qwen2.5-coder-32b-instruct', 'Qwen 2.5 Coder 32B', 'code'],
   ] },
-  glm: { name: 'GLM (Zhipu)', base: 'https://open.bigmodel.cn/api/paas/v4', key: true, dyn: true, models: [
+  glm: { name: 'GLM (Zhipu)', base: 'https://open.bigmodel.cn/api/paas/v4', key: true, maxTokens: 4096, dyn: true, models: [
     ['glm-4.6', 'GLM-4.6', 'text'],
     ['glm-4.5', 'GLM-4.5', 'text'],
     ['glm-4-plus', 'GLM-4 Plus', 'text'],
@@ -86,24 +87,24 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['glm-4-flash', 'GLM-4 Flash', 'text'],
     ['glm-4v-plus', 'GLM-4V Plus (látó)', 'vision'],
   ] },
-  kimi: { name: 'Kimi (Moonshot)', base: 'https://api.moonshot.cn/v1', key: true, models: [
+  kimi: { name: 'Kimi (Moonshot)', base: 'https://api.moonshot.cn/v1', key: true, maxTokens: 4096, models: [
     ['kimi-k2-0905-preview', 'Kimi K2', 'text'],
     ['moonshot-v1-8k', 'Moonshot 8k', 'text'],
     ['moonshot-v1-32k', 'Moonshot 32k', 'text'],
     ['moonshot-v1-128k', 'Moonshot 128k', 'text'],
   ] },
-  huggingface: { name: 'HuggingFace', base: 'https://router.huggingface.co/v1', key: true, dyn: true, models: [
+  huggingface: { name: 'HuggingFace', base: 'https://router.huggingface.co/v1', key: true, maxTokens: 4096, dyn: true, models: [
     ['meta-llama/Llama-3.3-70B-Instruct', 'Llama 3.3 70B', 'text'],
     ['Qwen/Qwen2.5-Coder-32B-Instruct', 'Qwen 2.5 Coder 32B', 'code'],
     ['deepseek-ai/DeepSeek-V3-0324', 'DeepSeek V3', 'text'],
   ] },
-  together: { name: 'Together AI', base: 'https://api.together.xyz/v1', key: true, dyn: true, models: [
+  together: { name: 'Together AI', base: 'https://api.together.xyz/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'Llama 3.3 70B Turbo', 'text'],
     ['Qwen/Qwen2.5-Coder-32B-Instruct', 'Qwen Coder 32B', 'code'],
     ['deepseek-ai/DeepSeek-V3', 'DeepSeek V3', 'text'],
     ['mistralai/Mixtral-8x7B-Instruct-v0.1', 'Mixtral 8x7B', 'text'],
   ] },
-  groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', key: true, dyn: true, models: [
+  groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['llama-3.3-70b-versatile', 'Llama 3.3 70B (Groq)', 'text'],
     ['llama-3.1-8b-instant', 'Llama 3.1 8B Instant', 'text'],
     ['openai/gpt-oss-120b', 'GPT-OSS 120B (Groq)', 'text'],
@@ -133,6 +134,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     base: 'https://text.pollinations.ai/openai',
     key: false,
     optKey: true,
+    maxTokens: 4096,
     keyHelp: 'Ingyenes token: auth.pollinations.ai — kulcs nélkül a Cloudflare-Turnstile gyakran 403-cal blokkolja a hívásokat; kulccsal megbízható, és több modell érhető el.',
     dyn: true,
     models: [
@@ -147,7 +149,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
       ['phi', 'Phi-4 (Pollinations)', 'text'],
     ],
   },
-  local: { name: 'Helyi modell (Ollama / LM Studio / GPT4All)', key: false, dyn: true, models: [] },
+  local: { name: 'Helyi modell (Ollama / LM Studio / GPT4All)', key: false, maxTokens: 8192, dyn: true, models: [] },
 };
 
 export const LOCAL_DEFAULTS: Record<string, string> = {

@@ -37,7 +37,7 @@ import {
   LS,
   uid,
 } from './storage';
-import { callProvider, fallbackOrder, fetchModels } from './ai';
+import { boundTextMiddle, callProvider, callProviderDetailed, fallbackOrder, fetchModels, TRUNCATION_NOTICE, WF_CODE_MAX_CHARS, WF_CONTEXT_MAX_CHARS } from './ai';
 import type { ChatMessage } from './ai';
 import { LANG_MAP } from './preview';
 import {
@@ -693,10 +693,10 @@ ${main?.code || ''}
     }
 
     const pid = st.settings.provider;
-    const order = [st.getModel(pid)];
-    if (st.settings.fallback) {
-      for (const [id] of st.modelsOf(pid)) if (st.infoOf(pid, id).fav && !order.includes(id)) order.push(id);
-    }
+    const selected = st.getModel(pid);
+    const order = st.settings.fallback
+      ? fallbackOrder(pid, selected).filter((id) => id === selected || st.infoOf(pid, id).fav)
+      : [selected];
 
     const history = [
       { role: 'system' as const, content: sys },
@@ -715,7 +715,7 @@ ${main?.code || ''}
         let streaming = false;
         let got = '';
         try {
-          const reply = await callProvider(
+          const detailed = await callProviderDetailed(
             pid,
             model,
             history as ChatMessage[],
@@ -746,7 +746,9 @@ ${main?.code || ''}
               }
             }
           );
-          const meta = `${PROVIDERS[pid].name} · ${model}`;
+          const reply = detailed.truncated ? detailed.text + TRUNCATION_NOTICE : detailed.text;
+          if (detailed.truncated) toast.warning('A válasz csonkolt (tokenlimit) — a kód vége hiányozhat', { duration: 8000 });
+          const meta = `${PROVIDERS[pid].name} · ${model}${detailed.truncated ? ' · ⚠️ csonkolt' : ''}`;
           if (streaming) {
             // streamed üzenet véglegesítése (meta csere)
             set((s) => ({
@@ -1113,8 +1115,8 @@ ${main?.code || ''}
       .map(({ s, i }) => `\n\n--- ${i + 1}. lépés eredménye ---\n${s.result}`)
       .join('');
     const user =
-      (context ? `A korábbi lépések eredménye (kontextus — építs rá, ne ismételd szó szerint):\n${context}\n\n` : '') +
-      `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${p.files[0]?.code || ''}\n\`\`\`${assetInventory(p)}\n\nFeladat ebben a lépésben:\n${step.prompt}`;
+      (context ? `A korábbi lépések eredménye (kontextus — építs rá, ne ismételd szó szerint):\n${boundTextMiddle(context, WF_CONTEXT_MAX_CHARS, 'workflow-kontextus')}\n\n` : '') +
+      `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${boundTextMiddle(p.files[0]?.code || '', WF_CODE_MAX_CHARS, 'projektkód')}\n\`\`\`${assetInventory(p)}\n\nFeladat ebben a lépésben:\n${step.prompt}`;
 
     const upd = (patch: Partial<WfStep>) => {
       set((s) => ({
@@ -1133,11 +1135,13 @@ ${main?.code || ''}
     wfCtl = ctl;
     const t0 = performance.now();
     try {
-      const out = await callProvider(step.pid, step.model || get().getModel(step.pid), [
+      const detailed = await callProviderDetailed(step.pid, step.model || get().getModel(step.pid), [
         { role: 'system', content: sys },
         { role: 'user', content: user },
       ], ctl.signal);
-      const meta = `${PROVIDERS[step.pid]?.name || step.pid} · ${step.model} · ${Math.round(performance.now() - t0)} ms`;
+      const out = detailed.truncated ? detailed.text + TRUNCATION_NOTICE : detailed.text;
+      if (detailed.truncated) toast.warning(`${idx + 1}. lépés válasza csonkolt (tokenlimit)`, { duration: 8000 });
+      const meta = `${PROVIDERS[step.pid]?.name || step.pid} · ${step.model} · ${Math.round(performance.now() - t0)} ms${detailed.truncated ? ' · ⚠️ csonkolt' : ''}`;
       upd({ status: 'done', result: out.trim(), error: '', meta });
       toast.success(`${idx + 1}. lépés kész — folytathatod az Indítással vagy a ↻ gombbal javíthatsz`);
     } catch (e) {
@@ -1209,14 +1213,16 @@ ${main?.code || ''}
         get().persist();
         const t0 = performance.now();
         const user =
-          (context ? `A korábbi lépések eredménye (kontextus — építs rá, ne ismételd szó szerint):\n${context}\n\n` : '') +
-          `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${p.files[0]?.code || ''}\n\`\`\`${assetInventory(p)}\n\nFeladat ebben a lépésben:\n${cur.prompt}`;
+          (context ? `A korábbi lépések eredménye (kontextus — építs rá, ne ismételd szó szerint):\n${boundTextMiddle(context, WF_CONTEXT_MAX_CHARS, 'workflow-kontextus')}\n\n` : '') +
+          `A projekt jelenlegi kódja:\n\`\`\`${p.lang}\n${boundTextMiddle(p.files[0]?.code || '', WF_CODE_MAX_CHARS, 'projektkód')}\n\`\`\`${assetInventory(p)}\n\nFeladat ebben a lépésben:\n${cur.prompt}`;
         try {
-          const out = await callProvider(cur.pid, cur.model || get().getModel(cur.pid), [
+          const detailed = await callProviderDetailed(cur.pid, cur.model || get().getModel(cur.pid), [
             { role: 'system', content: sys },
             { role: 'user', content: user },
           ], wfCtl.signal);
-          const meta = `${PROVIDERS[cur.pid]?.name || cur.pid} · ${cur.model} · ${Math.round(performance.now() - t0)} ms`;
+          const out = detailed.truncated ? detailed.text + TRUNCATION_NOTICE : detailed.text;
+          if (detailed.truncated) toast.warning(`${i + 1}. lépés válasza csonkolt (tokenlimit)`, { duration: 8000 });
+          const meta = `${PROVIDERS[cur.pid]?.name || cur.pid} · ${cur.model} · ${Math.round(performance.now() - t0)} ms${detailed.truncated ? ' · ⚠️ csonkolt' : ''}`;
           upd({ status: 'done', result: out.trim(), meta });
           context += `\n\n--- ${i + 1}. lépés eredménye ---\n` + out.trim();
         } catch (e) {

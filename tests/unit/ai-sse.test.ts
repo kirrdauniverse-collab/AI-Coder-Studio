@@ -52,3 +52,41 @@ test('SSE stream szimuláció: darabokból teljes szöveg', () => {
   }
   expect(full).toBe('Szeretlen válasz');
 });
+
+import { sseFinishReason, maxTokensFor, boundTextMiddle, toGoogleParts } from '../../src/lib/studio/ai';
+
+test('sseFinishReason: length csonkolás felismerése', () => {
+  expect(sseFinishReason('data: {"choices":[{"delta":{},"finish_reason":"length"}]}')).toBe('length');
+  expect(sseFinishReason('data: {"choices":[{"delta":{"content":"x"},"finish_reason":null}]}')).toBe('');
+  expect(sseFinishReason('data: [DONE]')).toBe('');
+});
+
+test('maxTokensFor: szolgáltatónkénti limit, ismeretlennél konzervatív', () => {
+  expect(maxTokensFor('openrouter')).toBe(8192);
+  expect(maxTokensFor('google')).toBe(8192);
+  expect(maxTokensFor('glm')).toBe(4096);
+  expect(maxTokensFor('pollinations')).toBe(4096);
+  expect(maxTokensFor('nincs-ilyen')).toBe(4096);
+});
+
+test('boundTextMiddle: korlát alatt érintetlen, felette jelölt rövidítés', () => {
+  expect(boundTextMiddle('rövid', 100)).toBe('rövid');
+  const long = 'A'.repeat(500) + 'B'.repeat(500);
+  const out = boundTextMiddle(long, 200, 'teszt');
+  expect(out.length).toBeLessThan(300);
+  expect(out).toContain('rövidítve');
+  expect(out.startsWith('A')).toBe(true);
+  expect(out.endsWith('B')).toBe(true);
+});
+
+test('toGoogleParts: kép dataURL inlineData formátumban, szöveg text részben', () => {
+  expect(toGoogleParts('szia')).toEqual([{ text: 'szia' }]);
+  const parts = toGoogleParts([
+    { type: 'text', text: 'mi van a képen?' },
+    { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } },
+  ]);
+  expect(parts).toEqual([
+    { text: 'mi van a képen?' },
+    { inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' } },
+  ]);
+});

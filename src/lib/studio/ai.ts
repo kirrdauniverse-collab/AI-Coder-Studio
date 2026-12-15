@@ -7,10 +7,50 @@ import { LOCAL_DEFAULTS, PROVIDERS } from './constants';
 import { loadDynModels, loadKeys, loadSettings, saveDynModels } from './storage';
 
 export type ChatRole = 'system' | 'user' | 'assistant';
+export type ContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
 export interface ChatMessage {
   role: ChatRole;
-  content: string;
+  content: string | ContentPart[];
 }
+
+/** Részletes AI-válasz: a szöveg mellett a csonkolás ténye is látszik.
+ *  Korábban a tokenlimitnél félbevágott válasz némán érkezett, és a fél
+ *  kód beillesztődött a szerkesztőbe. (1. kör, 4. tétel) */
+export interface ProviderReply {
+  text: string;
+  truncated: boolean;
+  finishReason?: string;
+}
+
+export const TRUNCATION_NOTICE =
+  '\n\n⚠️ **A válasz elérte a kimeneti tokenlimitet, ezért csonkolt lehet.** A kód vége hiányozhat — kérd meg a modellt a folytatásra, vagy válts nagyobb limitű szolgáltatóra/modellre.';
+
+/** Szolgáltatónkénti kimeneti tokenlimit (constants: maxTokens).
+ *  Ahol a szolgáltató alacsonyabb plafont szab (pl. GLM/Kimi/HF/Pollinations),
+ *  ott marad a konzervatív 4096, hogy ne törjön el a hívás. */
+export function maxTokensFor(pid: string): number {
+  return PROVIDERS[pid]?.maxTokens || 4096;
+}
+
+/** Hosszú szöveg korlátozása a közepének kivágásával, jelöléssel.
+ *  Workflow-kontextus és projektkód promptba tételekor használjuk, hogy
+ *  a kontextus ne nőjön korlátlanul lépésről lépésre. */
+export function boundTextMiddle(text: string, maxChars: number, label = 'szöveg'): string {
+  if (text.length <= maxChars) return text;
+  const head = Math.floor(maxChars * 0.4);
+  const tail = maxChars - head;
+  const cut = text.length - head - tail;
+  return (
+    text.slice(0, head) +
+    `\n\n[… ${label} rövidítve: ${cut} karakter kihagyva a kontextuskorlát miatt …]\n\n` +
+    text.slice(text.length - tail)
+  );
+}
+
+export const WF_CONTEXT_MAX_CHARS = 24000;
+export const WF_CODE_MAX_CHARS = 30000;
 
 export function getKeys(): Record<string, string> {
   return loadKeys();
@@ -127,8 +167,24 @@ export async function puterUser(): Promise<string> {
   }
 }
 
-function toGoogleParts(content: string): { text: string }[] {
-  return [{ text: content }];
+/** Üzenettartalom Google Gemini formátumra: szöveg → text rész,
+ *  kép (dataURL) → inlineData rész. Korábban a kép-csatolmány tömbje
+ *  szövegmezőbe került, és a látó modell elhasalt rajta. (1. kör, 7. tétel) */
+export function toGoogleParts(
+  content: string | ContentPart[]
+): ({ text: string } | { inlineData: { mimeType: string; data: string } })[] {
+  if (typeof content === 'string') return [{ text: content }];
+  const parts: ({ text: string } | { inlineData: { mimeType: string; data: string } })[] = [];
+  for (const part of content) {
+    if (part.type === 'text') {
+      if (part.text) parts.push({ text: part.text });
+    } else if (part.type === 'image_url') {
+      const m = /^data:([^;,]+);base64,([\s\S]*)$/.exec(part.image_url.url);
+      if (m) parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
+      else parts.push({ text: '[Csatolt kép: ' + part.image_url.url.slice(0, 80) + ']' });
+    }
+  }
+  return parts.length ? parts : [{ text: '' }];
 }
 
 export interface CallOpts {
@@ -155,15 +211,30 @@ export function sseDelta(line: string): string {
 /** Streaming-visszahívás: minden megérkező darab után meghívódik a
  *  EDDIGI teljes szöveggel. A Google- és Puter-ág most még nem streamel
  *  (ott a teljes válasz egyszerre érkezik). */
+/** SSE sorból a finish_reason kinyerése (csonkolás-érzékeléshez).
+ *  'length' = tokenlimit miatt vágódott félbe a válasz. */
+export function sseFinishReason(line: string): string {
+  const t = line.trim();
+  if (!t.startsWith('data:')) return '';
+  const d = t.slice(5).trim();
+  if (!d || d === '[DONE]') return '';
+  try {
+    const j = JSON.parse(d) as { choices?: { finish_reason?: string }[] };
+    return j.choices?.[0]?.finish_reason || '';
+  } catch {
+    return '';
+  }
+}
+
 export type OnDelta = (fullSoFar: string) => void;
 
-export async function callProvider(
+export async function callProviderDetailed(
   pid: string,
   model: string,
   msgs: ChatMessage[],
   signal?: AbortSignal,
   onDelta?: OnDelta
-): Promise<string> {
+): Promise<ProviderReply> {
   const P = PROVIDERS[pid];
   if (!P) throw new Error('Ismeretlen szolgáltató: ' + pid);
 
@@ -194,7 +265,8 @@ export async function callProvider(
           ? c.map((x) => (typeof x === 'object' && x && 'text' in x ? String((x as { text: string }).text) : '')).join('')
           : '';
     if (!out) throw new Error('Üres válasz');
-    return out;
+    // A Puter nem ad finish_reason-t — csonkolás ott nem érzékelhető.
+    return { text: out, truncated: false };
   }
 
   const key = getKeys()[pid] || '';
@@ -208,13 +280,17 @@ export async function callProvider(
 
   if (pid === 'google') {
     const sys = msgs.find((m) => m.role === 'system');
-    url = `${P.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    // Kulcs fejlécben, nem URL-ben (naplókba/előzményekbe ne kerüljön).
+    url = `${P.base}/models/${encodeURIComponent(model)}:generateContent`;
+    headers['x-goog-api-key'] = key;
     body = {
-      systemInstruction: sys ? { parts: [{ text: sys.content }] } : undefined,
+      systemInstruction: sys
+        ? { parts: [{ text: typeof sys.content === 'string' ? sys.content : sys.content.map((c) => (c.type === 'text' ? c.text : '')).join('') }] }
+        : undefined,
       contents: msgs
         .filter((m) => m.role !== 'system')
         .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: toGoogleParts(m.content) })),
-      generationConfig: { maxOutputTokens: 8192, temperature: 0.7 },
+      generationConfig: { maxOutputTokens: maxTokensFor(pid), temperature: 0.7 },
     };
   } else {
     url = (pid === 'local' ? localBase() : P.base) + '/chat/completions';
@@ -223,7 +299,7 @@ export async function callProvider(
       headers['HTTP-Referer'] = location.origin.startsWith('http') ? location.origin : 'https://localhost';
       headers['X-Title'] = 'Kodstudio';
     }
-    body = { model, messages: msgs, temperature: 0.7, max_tokens: 4096 };
+    body = { model, messages: msgs, temperature: 0.7, max_tokens: maxTokensFor(pid) };
     if (pid === 'pollinations') {
       // referrer: a Pollinations névtelen szintjén jobb limiteket ad
       (body as Record<string, unknown>).referrer = 'ai-coder-studio';
@@ -250,6 +326,7 @@ export async function callProvider(
       const dec = new TextDecoder();
       let buf = '';
       let full = '';
+      let finishReason = '';
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -257,6 +334,8 @@ export async function callProvider(
         const lines = buf.split('\n');
         buf = lines.pop() || '';
         for (const line of lines) {
+          const fr = sseFinishReason(line);
+          if (fr) finishReason = fr;
           const delta = sseDelta(line);
           if (delta) {
             full += delta;
@@ -265,7 +344,7 @@ export async function callProvider(
         }
       }
       if (!full) throw new Error('Üres válasz');
-      return full;
+      return { text: full, truncated: finishReason === 'length', finishReason: finishReason || undefined };
     }
   }
 
@@ -274,8 +353,8 @@ export async function callProvider(
     throw new Error(pid === 'pollinations' ? pollinationsHelp(r.status, txt) : `HTTP ${r.status}: ${txt.slice(0, 300)}`);
   }
   let d: {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-    choices?: { message?: { content?: string } }[];
+    candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+    choices?: { message?: { content?: string }; finish_reason?: string }[];
   };
   try {
     d = JSON.parse(txt);
@@ -287,7 +366,25 @@ export async function callProvider(
       ? (d.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('')
       : d.choices?.[0]?.message?.content;
   if (!out) throw new Error('Üres válasz');
-  return out;
+  const finishReason = pid === 'google' ? d.candidates?.[0]?.finishReason : d.choices?.[0]?.finish_reason;
+  return {
+    text: out,
+    truncated: finishReason === 'length' || finishReason === 'MAX_TOKENS',
+    finishReason: finishReason || undefined,
+  };
+}
+
+/** Kompatibilis burkoló: csak a szöveget adja, de csonkolásnál a
+ *  figyelmeztetés a szöveg végére kerül — sosem némán félbevágott válasz. */
+export async function callProvider(
+  pid: string,
+  model: string,
+  msgs: ChatMessage[],
+  signal?: AbortSignal,
+  onDelta?: OnDelta
+): Promise<string> {
+  const r = await callProviderDetailed(pid, model, msgs, signal, onDelta);
+  return r.truncated ? r.text + TRUNCATION_NOTICE : r.text;
 }
 
 // Dinamikus modelllista-lekérdezés (OpenAI-kompatibilis /models végpont)
@@ -329,7 +426,8 @@ export async function fetchModels(pid: string): Promise<[string, string][]> {
   const headers: Record<string, string> = {};
   const urlsToTry: string[] = [];
   if (pid === 'google') {
-    url = `${P.base}/models?key=${encodeURIComponent(key)}`;
+    url = `${P.base}/models`;
+    headers['x-goog-api-key'] = key;
     urlsToTry.push(url);
   } else {
     url = (pid === 'local' ? localBase() : P.base) + '/models';
@@ -396,25 +494,29 @@ export async function fetchModels(pid: string): Promise<[string, string][]> {
   return list;
 }
 
-// Tartalék mód sorrendje: kiválasztott modell, majd a kedvencek sorban
+// Tartalék mód sorrendje: kiválasztott modell, majd a kedvencek, majd a többi.
+// (Korábban a kedvencek a lista VÉGÉRE kerültek „előre sorolás" kommenttel —
+// halott és hibás kód volt; a store saját sorrendet épített. Most ez a
+// függvény a helyes sorrendet adja, és a store is ezt használja.)
 export function fallbackOrder(pid: string, selectedModel: string): string[] {
   const dyn = loadDynModels()[pid] || [];
   const base = PROVIDERS[pid]?.models || [];
-  const all = [...base, ...dyn] as [string, string, ...unknown[]][];
-  const order = selectedModel ? [selectedModel] : [];
-  for (const [id] of all) if (!order.includes(id)) order.push(id);
-  // kedvencek előre sorolása az ismert modellek közül (a kiválasztott után)
+  const allIds = [...base, ...dyn].map(([id]) => id);
   const favs: string[] = [];
   try {
     const s = loadSettings();
     for (const [k, v] of Object.entries(s.info || {})) {
       const [p, m] = k.split('::');
-      if (p === pid && v.fav && !order.includes(m)) favs.push(m);
+      if (p === pid && v.fav && m && m !== selectedModel && !favs.includes(m)) favs.push(m);
     }
   } catch {
     /* nincs kedvenc */
   }
-  return [...order, ...favs];
+  const order: string[] = [];
+  if (selectedModel) order.push(selectedModel);
+  for (const id of favs) if (!order.includes(id)) order.push(id);
+  for (const id of allIds) if (!order.includes(id)) order.push(id);
+  return order;
 }
 
 // Modell-teszt (rövid hívás) — az eredmény a modelllistában ✅/❌ jellel jelenik meg
