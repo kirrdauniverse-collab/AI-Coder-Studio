@@ -197,17 +197,25 @@ export function projectContext(p: Project, maxChars = 30000): string {
 
 /** Strukturált kimenetet kérő utasítás a megfelelő lépéstípusokhoz.
  *  A gyártósor-sablonok promptjaiba épül be, de kézi lépésnél is felismerjük
- *  a kulcsszavak alapján. */
-export function structuredInstruction(prompt: string): string {
+ *  a kulcsszavak alapján. Csak szöveges lépésre jár: a grafika/hang/kód
+ *  lépés promptjában is előfordul a „grafika”/„paletta” szó (pl. a Mario
+ *  benchmark képlépése), de ott az IMAGE:/SOUND: sorok, illetve a kód a
+ *  kimenet — egy ráakasztott paletta-JSON csak zavarná a modellt és a
+ *  parsereket (2026-12-15 Mario-futás). */
+export function structuredInstruction(prompt: string, kind?: string): string {
+  if (kind && kind !== 'text') return '';
   const p = prompt.toLowerCase();
-  if (/paletta|szín|grafika/.test(p) && !/kódolás|írd meg a teljes/.test(p)) {
-    return '\n\nA válasz végén adj egy ```json blokkot pontosan ebben a formában: {"tipus":"paletta","szinek":[{"nev":"háttér","hex":"#101828","szerep":"háttér"}],"stilus":"rövid stílusleírás","stilus_bible":"egységes stílus minden asszethez: nézet, körvonal, fény, részletesség"} — a hex kódok valódiak legyenek, és minden képprompt ezt a style bible-t kövesse.';
-  }
+  // Sorrend számít: a tervprompt is említi a grafikai asszeteket, a
+  // palettaprompt a tervet — a konkrétabb jel (tervez/terv:, paletta)
+  // dönt, nem az első előforduló kulcsszó.
   if (/feladat.*bont|feladatlista/.test(p)) {
     return '\n\nA válasz végén adj egy ```json blokkot pontosan ebben a formában: {"tipus":"feladatok","feladatok":[{"cim":"...","tipus":"grafika","nagysag":"kozepes"}]} — tipus: terv|sztori|grafika|hang|kod|teszt, nagysag: kis|kozepes|nagy.';
   }
   if (/tervez|koncepció|terv:/.test(p) && !/kódolás|írd meg/.test(p)) {
     return '\n\nA válasz végén adj egy ```json blokkot pontosan ebben a formában: {"tipus":"terv","cel":"...","fo_funkciok":["..."],"kepernyok":["..."],"vezerles":"...","nehezseg":"...","stilus":"style bible: látványvilág, nézet, körvonal, fény"}.';
+  }
+  if (/palett[aá]|szín|grafika/.test(p) && !/kódolás|írd meg a teljes/.test(p)) {
+    return '\n\nA válasz végén adj egy ```json blokkot pontosan ebben a formában: {"tipus":"paletta","szinek":[{"nev":"háttér","hex":"#101828","szerep":"háttér"}],"stilus":"rövid stílusleírás","stilus_bible":"egységes stílus minden asszethez: nézet, körvonal, fény, részletesség"} — a hex kódok valódiak legyenek, és minden képprompt ezt a style bible-t kövesse.';
   }
   return '';
 }

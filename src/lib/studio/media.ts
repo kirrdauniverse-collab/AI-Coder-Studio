@@ -108,8 +108,11 @@ export function sanitizeAssetName(name: string, defaultExt: string): string {
   return n.slice(0, 80);
 }
 
-/** Pollinations kép-URL építése. Kulcs esetén a kulcs fejlécben megy
- *  (fetch), nem az URL-ben. */
+/** Pollinations kép-URL építése (klasszikus végpont). Kulcs esetén a kulcs
+ *  fejlécben megy (fetch), nem az URL-ben.
+ *  ⚠️ A klasszikus végpont ingyenes korlátja 1 kép / 45 mp hálózatonként
+ *  (2026-12-15 élő Mario-futás: a 2. kép HTTP 402 FREE_LIMIT-tel elhasalt,
+ *  és a workflow megállt). Kulccsal ezért a gen végpont az elsődleges. */
 export function pollinationsImageUrl(prompt: string, seed = 42): string {
   const q = new URLSearchParams({
     width: '1024',
@@ -122,6 +125,47 @@ export function pollinationsImageUrl(prompt: string, seed = 42): string {
   return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${q.toString()}`;
 }
 
+/** Kulcsos gen képvégpont (2026-12-15 élő próba: kulccsal HTTP 200,
+ *  valódi JPEG, a klasszikus 45 mp-es korlát nélkül). */
+export function pollinationsGenImageUrl(prompt: string, seed = 42): string {
+  const q = new URLSearchParams({
+    width: '1024',
+    height: '1024',
+    seed: String(seed),
+    model: 'flux',
+    nologo: 'true',
+  });
+  return `https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?${q.toString()}`;
+}
+
+/** Képvégpont-sorrend: kulccsal gen elsődleges + klasszikus tartalék,
+ *  kulcs nélkül csak klasszikus (őszinte, nem csendes helyettesítés —
+ *  a forrás az asszeten rögzül). */
+export function pollinationsImageEndpoints(hasKey: boolean): ('gen' | 'classic')[] {
+  return hasKey ? ['gen', 'classic'] : ['classic'];
+}
+
+/** „Retry after 35s” kinyerése szolgáltatói hibaüzenetből (másodperc). */
+export function parseRetryAfterSeconds(text: string): number | null {
+  const m = /retry after\s+(\d+)\s*s/i.exec(text || '');
+  return m ? Number(m[1]) : null;
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((res, rej) => {
+    if (signal?.aborted) return rej(new DOMException('Megszakítva', 'AbortError'));
+    const t = setTimeout(res, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(t);
+        rej(new DOMException('Megszakítva', 'AbortError'));
+      },
+      { once: true }
+    );
+  });
+}
+
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((res, rej) => {
     const r = new FileReader();
@@ -132,34 +176,71 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /** Egy kép legenerálása Pollinations-szal, asszetként visszaadva.
- *  Hibánál (403/kvóta/hálózat) érthető magyar hibát dob. */
-export async function generateImageAsset(spec: ImageSpec, signal?: AbortSignal, styleBible?: string): Promise<Asset> {
+ *  Kulccsal a gen végpont az elsődleges (nincs 45 mp-es klasszikus korlát),
+ *  hiba esetén a klasszikus a tartalék. Korlát-hibánál (402/429/503)
+ *  a szolgáltató „Retry after Xs” jelzését követve újrapróbál (max 2×,
+ *  legfeljebb 50 mp várakozással) — így egy 8 képes Mario-készlet sem
+ *  hasal el a második képnél. Végső hibánál érthető magyar hibát dob. */
+export async function generateImageAsset(
+  spec: ImageSpec,
+  signal?: AbortSignal,
+  styleBible?: string,
+  onProgress?: (note: string) => void
+): Promise<Asset> {
   const key = getKeys()['pollinations'] || '';
   const headers: Record<string, string> = {};
   if (key) headers.Authorization = 'Bearer ' + key;
-  let r: Response;
   const anim = parseAnimationHint((spec.role || '') + ' ' + spec.prompt);
-  try {
-    const suffix = anim
-      ? spriteSheetPromptSuffix(anim.cols, anim.rows)
-      : needsTransparency((spec.role || '') + ' ' + spec.name)
-        ? spritePromptSuffix()
-        : '';
-    const fullPrompt = spec.prompt + suffix + (styleBible ? '. Consistent style: ' + styleBible : '');
-    r = await fetch(pollinationsImageUrl(fullPrompt), { headers, signal });
-  } catch (e) {
-    if (e instanceof Error && e.name === 'AbortError') throw e;
-    throw new Error('A képgenerátor nem érhető el (' + (e instanceof Error ? e.message : String(e)) + ')');
+  const suffix = anim
+    ? spriteSheetPromptSuffix(anim.cols, anim.rows)
+    : needsTransparency((spec.role || '') + ' ' + spec.name)
+      ? spritePromptSuffix()
+      : '';
+  const fullPrompt = spec.prompt + suffix + (styleBible ? '. Consistent style: ' + styleBible : '');
+
+  let blob: Blob | null = null;
+  let usedEndpoint = '';
+  let lastError = '';
+  for (const endpoint of pollinationsImageEndpoints(!!key)) {
+    const url = endpoint === 'gen' ? pollinationsGenImageUrl(fullPrompt) : pollinationsImageUrl(fullPrompt);
+    for (let attempt = 0; attempt < 3 && !blob; attempt++) {
+      let r: Response;
+      try {
+        r = await fetch(url, { headers, signal });
+      } catch (e) {
+        if (e instanceof Error && e.name === 'AbortError') throw e;
+        lastError = 'A képgenerátor nem érhető el (' + (e instanceof Error ? e.message : String(e)) + ')';
+        break; // hálózati hiba: következő végpont
+      }
+      if (r.ok) {
+        const b = await r.blob();
+        if (b.type.startsWith('image/') && b.size >= 1000) {
+          blob = b;
+          usedEndpoint = endpoint;
+        } else {
+          lastError = 'A képgenerátor nem képet adott vissza (' + (b.type || 'ismeretlen típus') + ', ' + b.size + ' bájt)';
+        }
+        break;
+      }
+      const body = (await r.text().catch(() => '')).slice(0, 300);
+      lastError =
+        `A képgenerátor hibát adott (HTTP ${r.status})` +
+        (r.status === 403
+          ? ' — kulcs nélkül korlátozhat; adj meg ingyenes Pollinations kulcsot a Beállításokban'
+          : r.status === 429 || r.status === 402
+            ? ' — ingyenes korlát/kvóta (klasszikus végpont: 1 kép/45 mp); kulccsal a gen végpont ezt megkerüli'
+            : '') +
+        (body ? ' Részlet: ' + body.slice(0, 160) : '');
+      const retryS = parseRetryAfterSeconds(body);
+      const retryable = r.status === 402 || r.status === 429 || r.status === 503;
+      if (!retryable || attempt === 2) break;
+      const waitS = Math.min(retryS ?? 10, 50);
+      onProgress?.(`Képgenerátor-korlát (HTTP ${r.status}), várakozás ${waitS} mp, majd újrapróbálás: ${spec.name}`);
+      await abortableSleep(waitS * 1000, signal);
+    }
+    if (blob) break;
   }
-  if (!r.ok) {
-    throw new Error(
-      `A képgenerátor hibát adott (HTTP ${r.status})${r.status === 403 ? ' — kulcs nélkül korlátozhat; adj meg ingyenes Pollinations kulcsot a Beállításokban' : r.status === 429 || r.status === 402 ? ' — kvóta elfogyott, próbáld később vagy kulccsal' : ''}`
-    );
-  }
-  const blob = await r.blob();
-  if (!blob.type.startsWith('image/') || blob.size < 1000) {
-    throw new Error('A képgenerátor nem képet adott vissza (' + (blob.type || 'ismeretlen típus') + ', ' + blob.size + ' bájt)');
-  }
+  if (!blob) throw new Error(lastError || 'A képgenerálás nem sikerült');
   const data = await blobToDataUrl(blob);
   return {
     id: uid(),
@@ -167,7 +248,7 @@ export async function generateImageAsset(spec: ImageSpec, signal?: AbortSignal, 
     type: 'image',
     data,
     size: blob.size,
-    source: 'Pollinations képgenerátor (flux)',
+    source: usedEndpoint === 'gen' ? 'Pollinations képgenerátor (flux, gen végpont, kulcsos)' : 'Pollinations képgenerátor (flux, klasszikus végpont)',
     licence: 'Generált kép — a szolgáltató feltételei szerint használható; kereskedelmi használat előtt ellenőrizd a Pollinations feltételeit',
     prompt: spec.prompt,
     role: spec.role,

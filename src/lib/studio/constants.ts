@@ -146,7 +146,10 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     base: 'https://gen.pollinations.ai/v1',
     key: false,
     optKey: true,
-    maxTokens: 4096,
+    // 2026-12-15 élő Mario-futás: 4096-nál a grafikai lépés (8 IMAGE-sor)
+    // csonkolódott; kulccsal a gen végpont 8192-t is elfogad. 16384-nél
+    // már egyenleg-üzenet jön HTTP 200-ban (ai.ts őrzi).
+    maxTokens: 8192,
     keyHelp: 'Kulcs: auth.pollinations.ai → ide, majd ⟳. Szöveghez kell; kép kulcs nélkül is megy.',
     dyn: true,
     models: [

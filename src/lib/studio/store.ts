@@ -39,7 +39,7 @@ import {
 } from './storage';
 import { callProvider, callProviderDetailed, fallbackOrder, fetchModels, TRUNCATION_NOTICE } from './ai';
 import { mergeModelLists, type ModelEntry } from './model-select';
-import { executeStep, stepMeta } from './workflow-run';
+import { executeStep, projectWithStepCode, stepMeta } from './workflow-run';
 import { BENCHMARKS, type BenchmarkId } from './benchmarks';
 import { projectContext } from './workflow-structured';
 import { assetDbAvailable, deleteAssetData, deleteProjectAssetData, hydrateAssetData, persistAssetData, splitProjectsForStorage, withAssetDefaults } from './asset-db';
@@ -349,6 +349,32 @@ async function runWorkflowStep(projectId: string, stepId: string, index: number)
       onProgress: (note) => upd({ meta: note }),
     });
     addGeneratedAssets(projectId, outcome.assets);
+    // Kódlépés eredménye automatikusan a projektbe kerül (pillanatképpel),
+    // különben a következő lépések — pl. a benchmark kritikusa — a régi
+    // sablonfájlt látnák a generált játék helyett, és az előnézet is üres
+    // maradna (2026-12-15 Mario-futás). Csonkolt kódot nem illesztünk be:
+    // a fél fájl rosszabb, mint a régi állapot.
+    let codeApplied = false;
+    if (step.kind === 'code' && !outcome.truncated && !outcome.error) {
+      const curProj = useStudio.getState().projects.find((x) => x.id === projectId);
+      const withCode = curProj ? projectWithStepCode(curProj, outcome.result) : null;
+      if (curProj && withCode && JSON.stringify(withCode.files) !== JSON.stringify(curProj.files)) {
+        useStudio.setState((s) => ({
+          projects: s.projects.map((pp) =>
+            pp.id === projectId
+              ? {
+                  ...pp,
+                  files: withCode.files,
+                  updated: Date.now(),
+                  snapshots: [...(pp.snapshots || []), snapOf(pp, 'Workflow kódlépés beillesztése előtt')].slice(-MAX_SNAPS),
+                }
+              : pp
+          ),
+        }));
+        useStudio.getState().refreshPreview();
+        codeApplied = true;
+      }
+    }
     if (outcome.screenshot) {
       useStudio.setState((s) => ({
         projects: s.projects.map((pp) =>
@@ -358,7 +384,9 @@ async function runWorkflowStep(projectId: string, stepId: string, index: number)
         ),
       }));
     }
-    const meta = stepMeta(step, outcome, Math.round(performance.now() - t0));
+    const meta =
+      stepMeta(step, outcome, Math.round(performance.now() - t0)) +
+      (codeApplied ? ' · ⤵ kód beillesztve a projektbe' : '');
     const base = {
       result: outcome.result,
       meta,

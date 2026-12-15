@@ -65,7 +65,8 @@ test('maxTokensFor: szolgáltatónkénti limit, ismeretlennél konzervatív', ()
   expect(maxTokensFor('openrouter')).toBe(8192);
   expect(maxTokensFor('google')).toBe(8192);
   expect(maxTokensFor('glm')).toBe(4096);
-  expect(maxTokensFor('pollinations')).toBe(4096);
+  // Pollinations: 8192 (2026-12-15 Mario-futás: 4096-nál a grafikai lépés csonkolódott)
+  expect(maxTokensFor('pollinations')).toBe(8192);
   expect(maxTokensFor('nincs-ilyen')).toBe(4096);
 });
 

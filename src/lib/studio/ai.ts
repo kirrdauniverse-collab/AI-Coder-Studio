@@ -40,6 +40,9 @@ export interface ProviderReply {
   text: string;
   truncated: boolean;
   finishReason?: string;
+  /** Őszinte megjegyzés a hívásról (pl. egyenleg miatt kisebb limittel
+   *  újrapróbáltunk) — a felület a válasz mellé teszi, nem hallgatja el. */
+  note?: string;
 }
 
 export const TRUNCATION_NOTICE =
@@ -104,10 +107,14 @@ export function netHelp(url: string, e: unknown): string {
 
 // Pollinations-specifikus magyarázat (2026-12-15 élő ellenőrzés alapján):
 // a gen.pollinations.ai/v1 chat kulcs nélkül 401-et ad, a régi névtelen
-// modell 400-at (hibás alias), az elavult modellnevek 404-et.
-export function pollinationsHelp(status: number, txt: string): string {
+// modell 400-at (hibás alias), az elavult modellnevek 404-et. Kulccsal is
+// jöhet 401 (érvénytelen/lejárt kulcs vagy elfogyott egyenleg) — ilyenkor
+// nem azt mondjuk, hogy „adj meg kulcsot”, hiszen már meg van adva.
+export function pollinationsHelp(status: number, txt: string, hasKey = false): string {
   if (status === 401) {
-    return 'A Pollinations szöveg/kódgeneráláshoz API-kulcsot kér (HTTP 401). Ingyenes kulcs: auth.pollinations.ai — másold be a Beállításokba, majd a ⟳ gombbal frissítsd a modelllistát. (A képgenerálás kulcs nélkül is működik.)';
+    return hasKey
+      ? 'A Pollinations elutasította a megadott API-kulcsot (HTTP 401) — a kulcs érvénytelen/lejárt lehet, vagy elfogyott az egyenleg (pollen). Ellenőrizd a kulcsot a Beállításokban (auth.pollinations.ai), vagy válts modellt/szolgáltatót. (A képgenerálás kulcs nélkül is működik.)'
+      : 'A Pollinations szöveg/kódgeneráláshoz API-kulcsot kér (HTTP 401). Ingyenes kulcs: auth.pollinations.ai — másold be a Beállításokba, majd a ⟳ gombbal frissítsd a modelllistát. (A képgenerálás kulcs nélkül is működik.)';
   }
   if (status === 403 && /turnstile/i.test(txt)) {
     return 'A Pollinations kulcs nélkül most Cloudflare-Turnstile ellenőrzést kíván (HTTP 403). Adj meg egy ingyenes API-kulcsot a Beállításokban (auth.pollinations.ai) — a kulccsal a hívások és a modelllista megbízhatóan működnek, vagy válts másik szolgáltatóra.';
@@ -119,6 +126,15 @@ export function pollinationsHelp(status: number, txt: string): string {
     return 'A Pollinations nem ismeri ezt a modellt (HTTP ' + status + ') — valószínűleg elavult a modellista. Frissítsd a ⟳ gombbal (kulcs megadása után), vagy válassz másik modellt. Részlet: ' + txt.slice(0, 160);
   }
   return 'HTTP ' + status + ': ' + txt.slice(0, 200);
+}
+
+/** Pollinations egyenleg-üzenet felismerése HTTP 200-as tartalomban.
+ *  Csak rövid, egyértelmű szolgáltatói üzenetre igaz — valódi hosszú
+ *  modellválasz, ami történetesen egyenlegről szól, nem bukik el rajta. */
+export function isPollinationsBalanceMessage(text: string): boolean {
+  const t = (text || '').trim();
+  if (!t || t.length > 600) return false;
+  return /^this request needs\b/i.test(t) && /balance/i.test(t);
 }
 
 /** Pollinations /v1/models válasz szűrése a használható modellekre.
@@ -289,10 +305,28 @@ export async function callProviderDetailed(
   model: string,
   msgs: ChatMessage[],
   signal?: AbortSignal,
-  onDelta?: OnDelta
+  onDelta?: OnDelta,
+  internal?: { maxTokens?: number }
 ): Promise<ProviderReply> {
   const P = PROVIDERS[pid];
   if (!P) throw new Error('Ismeretlen szolgáltató: ' + pid);
+  // Pollinations egyenleg: a kérés a max_tokens alapján foglal egyenleget,
+  // ezért alacsony egyenlegnél a nagy limit azonnal elhasal, kisebb limittel
+  // viszont átmegy (2026-12-15 Mario-futás). Ilyenkor felezve újrapróbálunk
+  // 1024-ig, és a válasz jegyzetben jelzi — nem némán rövidítünk.
+  const currentMaxTokens = internal?.maxTokens ?? maxTokensFor(pid);
+  const retrySmaller = async (): Promise<ProviderReply | null> => {
+    if (pid !== 'pollinations' || onDelta || currentMaxTokens <= 1024) return null;
+    const smaller = Math.max(1024, Math.floor(currentMaxTokens / 2));
+    const r = await callProviderDetailed(pid, model, msgs, signal, onDelta, { maxTokens: smaller });
+    return {
+      ...r,
+      note:
+        `⚠️ A Pollinations egyenlege a ${currentMaxTokens} tokenes kimeneti limithez kevés volt, ` +
+        `ezért ${smaller} tokenes limittel próbáltam újra — a válasz rövidebb vagy csonkolt lehet.` +
+        (r.note ? '\n' + r.note : ''),
+    };
+  };
   // Képgenerátor modell chatben nem használható — őszinte jelzés, nem néma hiba
   if (isImageGenerationModel(model)) {
     throw new Error(
@@ -358,10 +392,11 @@ export async function callProviderDetailed(
     url = (pid === 'local' ? localBase() : P.base) + '/chat/completions';
     if (useKey) headers.Authorization = 'Bearer ' + key;
     if (pid === 'openrouter') {
-      headers['HTTP-Referer'] = location.origin.startsWith('http') ? location.origin : 'https://localhost';
+      const origin = typeof location !== 'undefined' ? location.origin : '';
+      headers['HTTP-Referer'] = origin.startsWith('http') ? origin : 'https://localhost';
       headers['X-Title'] = 'Kodstudio';
     }
-    body = { model, messages: msgs, temperature: 0.7, max_tokens: maxTokensFor(pid) };
+    body = { model, messages: msgs, temperature: 0.7, max_tokens: internal?.maxTokens ?? maxTokensFor(pid) };
     // Pollinations: a gen.pollinations.ai/v1 szabványos OpenAI-kompatibilis
     // payloadot vár — a régi névtelen szint „referrer" mezőjét már nem
     // küldjük, mert az ismeretlen mező hibát okozhat.
@@ -411,7 +446,11 @@ export async function callProviderDetailed(
 
   const txt = await r.text();
   if (!r.ok) {
-    throw new Error(pid === 'pollinations' ? pollinationsHelp(r.status, txt) : `HTTP ${r.status}: ${txt.slice(0, 300)}`);
+    if (pid === 'pollinations' && (r.status === 402 || r.status === 429)) {
+      const retried = await retrySmaller().catch(() => null);
+      if (retried) return retried;
+    }
+    throw new Error(pid === 'pollinations' ? pollinationsHelp(r.status, txt, !!key) : `HTTP ${r.status}: ${txt.slice(0, 300)}`);
   }
   let d: {
     candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
@@ -427,6 +466,18 @@ export async function callProviderDetailed(
       ? (d.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('')
       : d.choices?.[0]?.message?.content;
   if (!out) throw new Error('Üres válasz');
+  // Pollinations: elfogyott egyenlegnél HTTP 200-ban, tartalomként jön az
+  // egyenleg-üzenet („This request needs $… Quest balance…”) — ez nem
+  // modellválasz, hanem kvótahiba, és sosem kerülhet kód/manuscript helyére
+  // (2026-12-15 élő próba 16384 max_tokens-szal).
+  if (pid === 'pollinations' && isPollinationsBalanceMessage(out)) {
+    const retried = await retrySmaller().catch(() => null);
+    if (retried) return retried;
+    throw new Error(
+      'A Pollinations egyenlege nem elég ehhez a kéréshez (HTTP 200-ban jött egyenleg-üzenet, nem modellválasz). Válts olcsóbb modellt, vagy tölts fel egyenleget: enter.pollinations.ai. Részlet: ' +
+        out.slice(0, 200)
+    );
+  }
   const finishReason = pid === 'google' ? d.candidates?.[0]?.finishReason : d.choices?.[0]?.finish_reason;
   return {
     text: out,
@@ -445,7 +496,7 @@ export async function callProvider(
   onDelta?: OnDelta
 ): Promise<string> {
   const r = await callProviderDetailed(pid, model, msgs, signal, onDelta);
-  return r.truncated ? r.text + TRUNCATION_NOTICE : r.text;
+  return (r.truncated ? r.text + TRUNCATION_NOTICE : r.text) + (r.note ? '\n\n' + r.note : '');
 }
 
 // Dinamikus modelllista-lekérdezés (élő lista, kategóriával).
@@ -519,7 +570,7 @@ export async function fetchModels(pid: string): Promise<ModelEntry[]> {
       if (classic?.length) return classic;
     }
     throw new Error(
-      pid === 'pollinations' ? pollinationsHelp(r.status, body) : `HTTP ${r.status}: ${body.slice(0, 200)}`
+      pid === 'pollinations' ? pollinationsHelp(r.status, body, !!key) : `HTTP ${r.status}: ${body.slice(0, 200)}`
     );
   }
   let d: unknown;
@@ -699,16 +750,21 @@ export async function generateTestImage(
       referrer: 'ai-coder-studio',
     });
     let r: Response;
+    // Kulccsal a gen végpont (nincs 1 kép/45 mp klasszikus korlát),
+    // kulcs nélkül a klasszikus — ugyanaz a sorrend, mint media.ts-ben.
+    const imgUrl = key
+      ? `https://gen.pollinations.ai/image/${encodeURIComponent(promptEn)}?${q}`
+      : `https://image.pollinations.ai/prompt/${encodeURIComponent(promptEn)}?${q}`;
     try {
-      r = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(promptEn)}?${q}`, {
+      r = await fetch(imgUrl, {
         headers,
         signal,
       });
     } catch (e) {
       if (e instanceof Error && e.name === 'AbortError') throw e;
-      throw new Error(netHelp('https://image.pollinations.ai', e));
+      throw new Error(netHelp(key ? 'https://gen.pollinations.ai' : 'https://image.pollinations.ai', e));
     }
-    if (!r.ok) throw new Error(pollinationsHelp(r.status, (await r.text()).slice(0, 200)));
+    if (!r.ok) throw new Error(pollinationsHelp(r.status, (await r.text()).slice(0, 200), !!key));
     const blob = await r.blob();
     if (!blob.type.startsWith('image/') || blob.size < 1000) {
       throw new Error(

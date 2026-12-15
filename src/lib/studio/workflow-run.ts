@@ -65,12 +65,19 @@ export function findStyleBible(steps: WfStep[], currentResult?: string): string 
   return '';
 }
 
+/** Egy lépésben legfeljebb ennyi kép/hang készül. A Mario-benchmark
+ *  legalább 7 képet kér (hős, 2+ ellenfél, csempe, érme, 2 parallax),
+ *  a DOOM 7 hangot — a korábbi 4/6-os korlát ezeket némán levágta
+ *  (2026-12-15 élő futás). A korlát fölötti tételek most jelzést kapnak. */
+export const MAX_IMAGE_SPECS = 8;
+export const MAX_SOUND_SPECS = 8;
+
 function kindInstruction(step: WfStep): string {
   if (step.kind === 'image') {
-    return '\n\nFONTOS: sprite/objektum-készletet tervezz egységes stílusban (style bible). A válasz végén soronként adj legfeljebb 4 képpromptot pontosan ebben a formában: IMAGE: fajlnev.png | szerep (pl. főhős sprite, ellenfél sprite-sheet 4x2 8fps) | angol képprompt. Sprite-nál egyszínű (magenta) hátteret kérj a promptban, hogy átlátszóvá tehető legyen; animált szereplőnél sprite-sheet rácsot adj meg (pl. 4x2). Háttér/textúra szerepnél teljes képet kérj. Ezekből valódi képek készülnek asszetként, mindegyik ugyanazzal a style bible-lel.';
+    return `\n\nFONTOS: sprite/objektum-készletet tervezz egységes stílusban (style bible). A válasz végén soronként adj legfeljebb ${MAX_IMAGE_SPECS} képpromptot pontosan ebben a formában: IMAGE: fajlnev.png | szerep (pl. főhős sprite, ellenfél sprite-sheet 4x2 8fps) | angol képprompt. Sprite-nál egyszínű (magenta) hátteret kérj a promptban, hogy átlátszóvá tehető legyen; animált szereplőnél sprite-sheet rácsot adj meg (pl. 4x2). Háttér/textúra szerepnél teljes képet kérj. Ezekből valódi képek készülnek asszetként, mindegyik ugyanazzal a style bible-lel.`;
   }
   if (step.kind === 'sound') {
-    return '\n\nFONTOS: a válasz végén soronként sorold fel a hangokat pontosan ebben a formában: SOUND: fajlnev.wav | tipus — tipus: ugras, pont, talalat, vesztes, gyozelem, katt, dallam. Ezekből valódi WAV hangfájlok készülnek asszetként.';
+    return `\n\nFONTOS: a válasz végén soronként sorold fel a hangokat (legfeljebb ${MAX_SOUND_SPECS}) pontosan ebben a formában: SOUND: fajlnev.wav | tipus — tipus: ugras, pont, talalat, vesztes, gyozelem, katt, dallam. Ezekből valódi WAV hangfájlok készülnek asszetként.`;
   }
   return '';
 }
@@ -141,7 +148,7 @@ export async function executeStep(opts: {
     projectContext(p) +
     assetInventory(p) +
     `\n\nFeladat ebben a lépésben:\n${step.prompt}` +
-    structuredInstruction(step.prompt) +
+    structuredInstruction(step.prompt, step.kind) +
     kindInstruction(step);
   const tokensIn = estimateTokens(systemPrompt + user);
   const model = step.model || opts.fallbackModel;
@@ -161,6 +168,7 @@ export async function executeStep(opts: {
     },
   ], signal);
   let result = (detailed.truncated ? detailed.text + TRUNCATION_NOTICE : detailed.text).trim();
+  if (detailed.note) result += '\n\n' + detailed.note;
   const structured = parseStructured(result) || undefined;
   const assets: Asset[] = [];
   let error: string | undefined;
@@ -168,15 +176,23 @@ export async function executeStep(opts: {
   let screenshot: string | undefined;
 
   if (step.kind === 'image') {
-    const specs = parseImageSpecs(result, 4);
+    const allSpecs = parseImageSpecs(result, 99);
+    const specs = allSpecs.slice(0, MAX_IMAGE_SPECS);
+    const droppedImages = allSpecs.slice(MAX_IMAGE_SPECS);
     if (!specs.length) {
       error = 'A modell nem adott IMAGE: sorokat, így kép nem készült. A terv/paletta az eredményben megmaradt — futtasd újra a lépést (↻), akár másik modellel.';
     } else {
       const notes: string[] = [];
+      if (droppedImages.length) {
+        notes.push(
+          `- ⚠️ A modell ${allSpecs.length} képet kért, ebből legfeljebb ${MAX_IMAGE_SPECS} készül egy lépésben — kimaradt: ${droppedImages.map((s) => s.name).join(', ')}. Futtasd újra a lépést (↻) a hiányzókért, vagy kérj kevesebb asszetet.`
+        );
+      }
+      let imageFailures = 0;
       for (const spec of specs) {
         opts.onProgress?.('Kép generálása: ' + spec.name);
         try {
-          const raw = await generateImageAsset(spec, signal, findStyleBible(allSteps, result));
+          const raw = await generateImageAsset(spec, signal, findStyleBible(allSteps, result), opts.onProgress);
           const asset = await processGeneratedImage(raw);
           assets.push(asset);
           notes.push(
@@ -187,8 +203,19 @@ export async function executeStep(opts: {
           if (e instanceof Error && e.name === 'AbortError') throw e;
           const msg = e instanceof Error ? e.message : String(e);
           notes.push(`- ❌ ${spec.name}: ${msg}`);
+          imageFailures++;
           error = 'Képgenerálási hiba: ' + msg;
         }
+      }
+      // Részleges siker: ha legalább egy kép elkészült, a workflow megy
+      // tovább a meglévő asszetekkel (a hiányt a fenti ❌ sorok és a
+      // benchmark-validálás őszintén jelzik) — korábban egyetlen 402-es
+      // kép az egész futást megállította (2026-12-15 Mario-futás).
+      if (assets.length > 0 && imageFailures > 0) {
+        notes.push(
+          `- ⚠️ ${imageFailures} kép nem készült el, de ${assets.length} igen — a workflow a meglévő asszetekkel folytatódik. A hiányzókért futtasd újra ezt a lépést (↻).`
+        );
+        error = undefined;
       }
       // stílus-/manifest-validálás a style bible palettája ellen (3. kör)
       const biblePalette = allSteps.flatMap((st) => biblePaletteFromStructured(st.structured));
@@ -203,13 +230,20 @@ export async function executeStep(opts: {
       result += '\n\n### Generált képek\n' + notes.join('\n');
     }
   } else if (step.kind === 'sound') {
-    let specs = parseSoundSpecs(result, 6);
+    const allSoundSpecs = parseSoundSpecs(result, 99);
+    let specs = allSoundSpecs.slice(0, MAX_SOUND_SPECS);
+    const droppedSounds = allSoundSpecs.slice(MAX_SOUND_SPECS);
     let defaulted = false;
     if (!specs.length) {
       specs = DEFAULT_SOUND_SPECS;
       defaulted = true;
     }
     const notes: string[] = [];
+    if (droppedSounds.length) {
+      notes.push(
+        `- ⚠️ A modell ${allSoundSpecs.length} hangot kért, ebből legfeljebb ${MAX_SOUND_SPECS} készül egy lépésben — kimaradt: ${droppedSounds.map((s) => s.name).join(', ')}.`
+      );
+    }
     for (const spec of specs) {
       const asset = generateSoundAsset(spec);
       assets.push(asset);
