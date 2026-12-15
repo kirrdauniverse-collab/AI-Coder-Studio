@@ -169,6 +169,8 @@ export function licenceListText(assets: Asset[], projectName: string): string {
 export function assetManifest(assets: Asset[]): {
   nev: string; szerep: string; tipus: string; hivatkozas: string;
   meret_kb: number; forras: string; licenc: string;
+  atlatszo?: boolean; animacio?: Asset['animation']; paletta?: string[];
+  szelesseg?: number; magassag?: number;
 }[] {
   return assets.map((a) => ({
     nev: a.name,
@@ -178,6 +180,11 @@ export function assetManifest(assets: Asset[]): {
     meret_kb: Math.max(1, Math.round((a.size || a.data.length) / 1024)),
     forras: a.source || 'feltöltött fájl',
     licenc: a.licence || 'nem rögzített',
+    ...(a.transparent !== undefined ? { atlatszo: a.transparent } : {}),
+    ...(a.animation ? { animacio: a.animation } : {}),
+    ...(a.palette?.length ? { paletta: a.palette } : {}),
+    ...(a.width ? { szelesseg: a.width } : {}),
+    ...(a.height ? { magassag: a.height } : {}),
   }));
 }
 
@@ -186,7 +193,7 @@ export function assetManifestText(assets: Asset[]): string {
   return (
     '\n\nAsszet-manifest (a kód ezekre hivatkozzon assets/<név> formában, ne találj ki új fájlnevet):\n' +
     assetManifest(assets)
-      .map((m) => `- ${m.hivatkozas} — szerep: ${m.szerep} (${m.tipus}, ~${m.meret_kb} KB)`)
+      .map((m) => `- ${m.hivatkozas} — szerep: ${m.szerep} (${m.tipus}, ~${m.meret_kb} KB${m.atlatszo ? ', átlátszó háttér' : ''}${m.animacio ? `, sprite-sheet ${m.animacio.cols}×${m.animacio.rows}, ${m.animacio.frames} képkocka, ${m.animacio.fps} fps${m.animacio.loop ? ', loop' : ''}` : ''})`)
       .join('\n')
   );
 }

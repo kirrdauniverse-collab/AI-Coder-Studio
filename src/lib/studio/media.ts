@@ -14,6 +14,7 @@
 import { getKeys } from './ai';
 import type { Asset } from './types';
 import { uid } from './storage';
+import { needsTransparency, parseAnimationHint, spritePromptSuffix, spriteSheetPromptSuffix } from './asset-edit';
 
 export interface ImageSpec {
   name: string;
@@ -137,8 +138,14 @@ export async function generateImageAsset(spec: ImageSpec, signal?: AbortSignal, 
   const headers: Record<string, string> = {};
   if (key) headers.Authorization = 'Bearer ' + key;
   let r: Response;
+  const anim = parseAnimationHint((spec.role || '') + ' ' + spec.prompt);
   try {
-    const fullPrompt = styleBible ? spec.prompt + '. Consistent style: ' + styleBible : spec.prompt;
+    const suffix = anim
+      ? spriteSheetPromptSuffix(anim.cols, anim.rows)
+      : needsTransparency((spec.role || '') + ' ' + spec.name)
+        ? spritePromptSuffix()
+        : '';
+    const fullPrompt = spec.prompt + suffix + (styleBible ? '. Consistent style: ' + styleBible : '');
     r = await fetch(pollinationsImageUrl(fullPrompt), { headers, signal });
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') throw e;
@@ -166,6 +173,7 @@ export async function generateImageAsset(spec: ImageSpec, signal?: AbortSignal, 
     role: spec.role,
     width: 1024,
     height: 1024,
+    animation: anim || undefined,
   };
 }
 

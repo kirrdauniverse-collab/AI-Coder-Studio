@@ -37,6 +37,16 @@ export interface ChatMsg {
   meta?: string;
 }
 
+export interface SpriteAnimationMeta {
+  cols: number;
+  rows: number;
+  frames: number;
+  fps: number;
+  loop: boolean;
+  frameWidth?: number;
+  frameHeight?: number;
+}
+
 export interface Asset {
   id: string;
   name: string;
@@ -49,6 +59,10 @@ export interface Asset {
   role?: string; // szerep a játékban/appban (pl. főhős sprite, háttér, ugrás-hang)
   width?: number;
   height?: number;
+  transparent?: boolean; // van-e alfa-csatorna / átlátszó háttér (3. kör)
+  animation?: SpriteAnimationMeta; // sprite-sheet animáció metaadata
+  palette?: string[]; // kinyert domináns színek (hex), stílus-ellenőrzéshez
+  styleWarnings?: string[]; // stílus-/manifest-figyelmeztetések
 }
 
 export interface ComponentItem {
@@ -91,6 +105,7 @@ export interface WfStep {
   tokensIn?: number; // becsült bemeneti token
   tokensOut?: number; // becsült kimeneti token
   check?: WfCheckInfo; // automatikus ellenőrző hurok eredménye kódlépésnél
+  screenshotUsed?: boolean; // előnézet-képernyőkép csatolva a lépéshez (3. kör)
 }
 
 export interface Workflow {
@@ -121,6 +136,7 @@ export interface Project {
   scenes: SceneItem[];
   workflow: Workflow;
   snapshots?: ProjectSnapshot[]; // utolsó ~10 pillanatkép ( régi projekteknél hiányozhat)
+  lastScreenshot?: { dataUrl: string; at: number; note?: string }; // utolsó előnézet-kép (3. kör)
 }
 
 export interface ModelInfo {

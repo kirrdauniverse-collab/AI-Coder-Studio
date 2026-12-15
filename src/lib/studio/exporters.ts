@@ -117,7 +117,7 @@ export async function buildProjectZip(p: Project): Promise<JSZip> {
     zip.file(fname, f.code);
   }
   const used = new Set<string>();
-  const assetMeta: { nev: string; tipus: string; fajl: string; meret: number; forras?: string; licenc?: string; prompt?: string; szerep?: string }[] = [];
+  const assetMeta: { nev: string; tipus: string; fajl: string; meret: number; forras?: string; licenc?: string; prompt?: string; szerep?: string; atlatszo?: boolean; animacio?: Asset['animation']; paletta?: string[]; szelesseg?: number; magassag?: number; }[] = [];
   for (const a of p.assets || []) {
     const fname = assetFileName(a, used);
     const m = /^data:([^;,]+);base64,([\s\S]*)$/.exec(a.data || '');
@@ -126,7 +126,7 @@ export async function buildProjectZip(p: Project): Promise<JSZip> {
     } else {
       zip.file('assets/' + fname, a.data || '');
     }
-    assetMeta.push({ nev: a.name, tipus: a.type, fajl: 'assets/' + fname, meret: assetDataBytes(a), forras: a.source, licenc: a.licence, prompt: a.prompt, szerep: a.role });
+    assetMeta.push({ nev: a.name, tipus: a.type, fajl: 'assets/' + fname, meret: assetDataBytes(a), forras: a.source, licenc: a.licence, prompt: a.prompt, szerep: a.role, atlatszo: a.transparent, animacio: a.animation, paletta: a.palette, szelesseg: a.width, magassag: a.height });
   }
   // Metaadatok: jelenetek, komponensek, asszetek (a workflow-eredmények
   // nagyok, azok a chatben maradnak)
@@ -402,7 +402,7 @@ export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImport
   let lang: LangKey | '' = '';
   let components: ZipImportResult['components'] = [];
   let scenes: ZipImportResult['scenes'] = [];
-  let assetMeta: { nev?: string; tipus?: string; fajl?: string; forras?: string; licenc?: string; prompt?: string; szerep?: string }[] = [];
+  let assetMeta: { nev?: string; tipus?: string; fajl?: string; forras?: string; licenc?: string; prompt?: string; szerep?: string; atlatszo?: boolean; animacio?: Asset['animation']; paletta?: string[]; szelesseg?: number; magassag?: number; }[] = [];
   const metaF = zip.file('kodstudio-meta.json');
   if (metaF) {
     try {
@@ -411,7 +411,7 @@ export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImport
         nyelv?: string;
         komponensek?: { nev?: string; kod?: string }[];
         jelenetek?: { nev?: string; tipus?: string; adat?: unknown }[];
-        asszetek?: { nev?: string; tipus?: string; fajl?: string; forras?: string; licenc?: string; prompt?: string; szerep?: string }[];
+        asszetek?: { nev?: string; tipus?: string; fajl?: string; forras?: string; licenc?: string; prompt?: string; szerep?: string; atlatszo?: boolean; animacio?: Asset['animation']; paletta?: string[]; szelesseg?: number; magassag?: number; }[];
       };
       name = m.nev || '';
       if (m.nyelv && LANGS[m.nyelv as LangKey]) lang = m.nyelv as LangKey;
@@ -489,6 +489,11 @@ export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImport
           licence: meta?.licenc,
           prompt: meta?.prompt,
           role: meta?.szerep,
+          transparent: meta?.atlatszo,
+          animation: meta?.animacio,
+          palette: meta?.paletta,
+          width: meta?.szelesseg,
+          height: meta?.magassag,
         });
       } else {
         const text = await f.async('string');
@@ -503,6 +508,11 @@ export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImport
           licence: meta?.licenc,
           prompt: meta?.prompt,
           role: meta?.szerep,
+          transparent: meta?.atlatszo,
+          animation: meta?.animacio,
+          palette: meta?.paletta,
+          width: meta?.szelesseg,
+          height: meta?.magassag,
         });
       }
     } catch {
