@@ -4,12 +4,13 @@
  * iframe-ben futtatja az aktuális projektet (HTML / JS / TS / React / CSS / Python),
  * konzol-naplót vezet, és itt indítható az iteratív hibajavítás (ÚJ).
  * A nem-Python futtatók render közben, levezetéssel készülnek (nincs effect-setState);
- * a Python Pyodide-ban fut, az eredmény Promise-visszahívásból érkezik. */
+ * a Python sandboxolt iframe-ben fut (Pyodide, allow-same-origin nélkül),
+ * postMessage-protokollal — a generált kód nem éri el a kulcsokat. */
 
 import { useEffect, useRef, useState } from 'react';
 import { useStudio } from '@/lib/studio/store';
 import { LANGS } from '@/lib/studio/constants';
-import { previewDoc, pre, runPy } from '@/lib/studio/preview';
+import { previewDoc, pre, pyRunnerDoc } from '@/lib/studio/preview';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { useDesktopLayout } from '@/hooks/use-desktop-layout';
 import { Button } from '@/components/ui/button';
@@ -23,7 +24,11 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
   const logs = useStudio((s) => s.logs);
   const addLog = useStudio((s) => s.addLog);
   const clearLogs = useStudio((s) => s.clearLogs);
-  const [pyResult, setPyResult] = useState<{ nonce: number; text: string } | null>(null);
+  const [pyBusy, setPyBusy] = useState(false);
+  const [pyFrameKey, setPyFrameKey] = useState(0);
+  const pyReadyRef = useRef(false);
+  const pyBusyRef = useRef(false);
+  const pyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [zoom, setZoom] = useState<number>(() => {
     // mentett nagyítás betöltése render közben (nincs effect-setState)
@@ -44,15 +49,48 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
   const main = project ? project.files.find((f) => f.id === project.activeFileId) || project.files[0] : undefined;
   const runner = main ? LANGS[main.lang].runner : null;
 
-  // napló fogadása az iframe-ből — FORRÁS-ELLENŐRZÉSSEL: csak a saját
-  // előnézeti iframe-ünktől fogadunk üzenetet, így idegen/korábbi ablak
-  // (pl. „Megnyitás új ablakban” példány) nem szennyezheti a konzolt.
+  // Python futtatás küldése a sandboxolt iframe-nek, időkorláttal:
+  // végtelen ciklusnál az iframe újratöltődik, a stúdió nem fagy le.
+  const sendPy = () => {
+    const st = useStudio.getState();
+    const p = st.projects.find((x) => x.id === st.activeId);
+    const m = p ? p.files.find((f) => f.id === p.activeFileId) || p.files[0] : undefined;
+    if (!m || LANGS[m.lang].runner !== 'py') return;
+    const win = frameRef.current?.contentWindow;
+    if (!win) return;
+    pyBusyRef.current = true;
+    setPyBusy(true);
+    if (pyTimerRef.current) clearTimeout(pyTimerRef.current);
+    pyTimerRef.current = setTimeout(() => {
+      pyBusyRef.current = false;
+      pyReadyRef.current = false;
+      setPyBusy(false);
+      addLog('error', 'Python időkorlát (45 mp) — a futás megszakítva, a futtató újraindul. Valószínűleg végtelen ciklus.');
+      setPyFrameKey((k) => k + 1);
+    }, 45000);
+    win.postMessage({ ks: 'py-run', code: m.code }, '*');
+  };
+  const sendPyRef = useRef(sendPy);
+  sendPyRef.current = sendPy;
+
+  // napló és Python-protokoll fogadása az iframe-ből — FORRÁS-ELLENŐRZÉSSEL:
+  // csak a saját előnézeti iframe-ünktől fogadunk üzenetet, így idegen/korábbi
+  // ablak (pl. „Megnyitás új ablakban” példány) nem szennyezheti a konzolt.
   useEffect(() => {
     const h = (e: MessageEvent) => {
       if (e.source !== frameRef.current?.contentWindow) return;
       const d = e.data as { ks?: string; t?: string; a?: string[] };
-      if (!d || d.ks !== 'log') return;
-      addLog(d.t || 'log', (d.a || []).join(' '));
+      if (!d) return;
+      if (d.ks === 'log') {
+        addLog(d.t || 'log', (d.a || []).join(' '));
+      } else if (d.ks === 'py-ready') {
+        pyReadyRef.current = true;
+        sendPyRef.current();
+      } else if (d.ks === 'py-done') {
+        pyBusyRef.current = false;
+        setPyBusy(false);
+        if (pyTimerRef.current) clearTimeout(pyTimerRef.current);
+      }
     };
     window.addEventListener('message', h);
     return () => window.removeEventListener('message', h);
@@ -61,34 +99,28 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
   // nem-Python dokumentum levezetése render közben (gépelésre élő frissülés)
   const doc = project && main && runner !== 'py' ? previewDoc(project) || pre(main.code, 'Ez a nyelv böngészőben nem futtatható. A szerkesztés és a mentés működik.') : null;
 
-  // Python futtatás: az állapotváltások a Promise-visszahívásokban történnek
+  // Python: frissítéskor (nonce) futtatás; ha az előző futás még tart
+  // (valószínűleg beragadt), az iframe újratöltése szakítja meg.
   useEffect(() => {
     const st = useStudio.getState();
     const p = st.projects.find((x) => x.id === st.activeId);
     const m = p ? p.files.find((f) => f.id === p.activeFileId) || p.files[0] : undefined;
     if (!p || !m || LANGS[m.lang].runner !== 'py') return;
-    const nonce = st.previewNonce;
-    let cancelled = false;
-    runPy(m.code)
-      .then((out) => {
-        if (!cancelled) setPyResult({ nonce, text: out || '(nincs kimenet)' });
-      })
-      .catch((e: unknown) => {
-        const msg = e instanceof Error ? e.message : String(e);
-        if (!cancelled) setPyResult({ nonce, text: 'Hiba: ' + msg });
-        addLog('error', 'Python futtatási hiba: ' + msg);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [previewNonce, addLog]);
-
-  const pyBusy = runner === 'py' && (!pyResult || pyResult.nonce !== previewNonce);
-  const pyText = pyResult && pyResult.nonce === previewNonce ? pyResult.text : null;
+    if (pyBusyRef.current) {
+      pyBusyRef.current = false;
+      pyReadyRef.current = false;
+      setPyBusy(false);
+      if (pyTimerRef.current) clearTimeout(pyTimerRef.current);
+      setPyFrameKey((k) => k + 1); // újratöltés után py-ready → automatikus futtatás
+    } else if (pyReadyRef.current) {
+      sendPyRef.current();
+    }
+    // ha még nem ready, a py-ready üzenet indítja a futtatást
+  }, [previewNonce]);
 
   const openNewWindow = () => {
     if (!doc) {
-      if (main) alert('Ez a nyelv nem nyitható új ablakban (Python: csak az előnézetben fut)');
+      if (main) alert('Ez a nyelv nem nyitható új ablakban (Python: csak a sandboxolt előnézetben fut)');
       return;
     }
     const blob = new Blob([doc], { type: 'text/html' });
@@ -176,17 +208,18 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
                 }}
               >
                 <iframe
+                  key={runner === 'py' ? 'py-' + pyFrameKey : 'doc'}
                   ref={frameRef}
                   title="Előnézet"
-                  srcDoc={runner === 'py' ? pyText ? pre(pyText) : '' : doc || ''}
+                  srcDoc={runner === 'py' ? pyRunnerDoc() : doc || ''}
                   sandbox="allow-scripts allow-modals allow-forms allow-popups"
                   className="w-full h-full bg-white border-0"
                 />
               </div>
             </div>
-            {pyBusy && (
-              <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/90 text-[12px] text-zinc-400 animate-pulse">
-                Python betöltése és futtatása…
+            {runner === 'py' && pyBusy && (
+              <div className="absolute top-2 right-2 rounded bg-zinc-950/90 px-2 py-1 text-[11px] text-amber-300 animate-pulse pointer-events-none">
+                Python fut…
               </div>
             )}
           </div>
