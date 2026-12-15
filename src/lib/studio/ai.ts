@@ -306,7 +306,7 @@ export async function callProviderDetailed(
   msgs: ChatMessage[],
   signal?: AbortSignal,
   onDelta?: OnDelta,
-  internal?: { maxTokens?: number }
+  internal?: { maxTokens?: number; attempt429?: number; retryWaitScale?: number }
 ): Promise<ProviderReply> {
   const P = PROVIDERS[pid];
   if (!P) throw new Error('Ismeretlen szolgáltató: ' + pid);
@@ -446,6 +446,35 @@ export async function callProviderDetailed(
 
   const txt = await r.text();
   if (!r.ok) {
+    // Általános 429 (rate limit): várakozás és újrapróbálás, max 2×.
+    // A workflow lépései egymás után hívnak — ingyenes szinteken (pl.
+    // Mistral) egyetlen 429 korábban az egész futást megállította
+    // (2026-12-15 Mario-futás). A várakozás a Retry-After fejlécet
+    // követi, különben 20/40 mp; a válasz jegyzetben jelzi.
+    if (r.status === 429 && pid !== 'pollinations' && (internal?.attempt429 ?? 0) < 2) {
+      const attempt = internal?.attempt429 ?? 0;
+      const headerWait = Number(r.headers.get('retry-after'));
+      // A 0-s Retry-After nem jelent azonnali újrapróbálhatóságot (Mistral
+      // ingyenes szint: a korlátablak hosszabb) — ilyenkor a saját
+      // 20/40 mp-es ütemezés dönt.
+      const baseWaitS = Number.isFinite(headerWait) && headerWait > 0 ? Math.min(headerWait, 60) : (attempt + 1) * 20;
+      const waitS = baseWaitS * (internal?.retryWaitScale ?? 1);
+      await new Promise<void>((res, rej) => {
+        if (signal?.aborted) return rej(new DOMException('Megszakítva', 'AbortError'));
+        const t = setTimeout(res, waitS * 1000);
+        signal?.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Megszakítva', 'AbortError')); }, { once: true });
+      });
+      const retried = await callProviderDetailed(pid, model, msgs, signal, onDelta, {
+        ...internal,
+        attempt429: attempt + 1,
+      });
+      return {
+        ...retried,
+        note:
+          `⚠️ A szolgáltató rate limitet jelzett (HTTP 429), ${waitS} mp várakozás után újrapróbáltam.` +
+          (retried.note ? '\n' + retried.note : ''),
+      };
+    }
     if (pid === 'pollinations' && (r.status === 402 || r.status === 429)) {
       const retried = await retrySmaller().catch(() => null);
       if (retried) return retried;

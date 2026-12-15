@@ -80,7 +80,7 @@ function step(kind: WfStep['kind'], prompt: string): WfStep {
   return { id: 's-' + kind, prompt, pid: 'pollinations', model: 'teszt-modell', status: 'pending', result: '', error: '', meta: '', kind };
 }
 
-beforeEach(() => installBrowserShims({ pollinations: 'teszt-kulcs-nem-valodi' }));
+beforeEach(() => installBrowserShims({ pollinations: 'teszt-kulcs-nem-valodi', mistral: 'teszt-kulcs-nem-valodi' }));
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
@@ -131,6 +131,26 @@ describe('Pollinations őrök', () => {
     expect(limits).toEqual([8192, 4096]);
     expect(r.text).toBe('OK');
     expect(r.note).toContain('4096 tokenes limittel próbáltam újra');
+  });
+
+  test('429 rate limit: várakozás után újrapróbál, jegyzettel', async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      if (calls === 1) {
+        return new Response('{"message":"Rate limit exceeded"}', {
+          status: 429,
+          headers: { 'Retry-After': '0' },
+        });
+      }
+      return chatResponse('OK');
+    }) as typeof fetch;
+    const r = await callProviderDetailed('mistral', 'codestral-latest', [{ role: 'user', content: 'szia' }], undefined, undefined, {
+      retryWaitScale: 0,
+    });
+    expect(calls).toBe(2);
+    expect(r.text).toBe('OK');
+    expect(r.note).toContain('rate limitet jelzett');
   });
 
   test('képvégpont-sorrend és Retry-after parse', () => {
