@@ -32,7 +32,9 @@ const WF_STATUS: Record<string, [string, string]> = {
 // A gyártósor teljes működését magyarázó szöveg — buborékban jelenik meg,
 // hogy ne foglalja el állandóan a helyet (rámutatás / nyomva tartás / koppintás az ⓘ-n)
 function gyartosorTip(name: string, desc: string): string {
-  return `${name} — ${desc}\n\nA lépések sorban, automatikusan futnak; minden lépés kimenete kontextusként továbbadódik a következőnek. A futás a ■ Stop gombbal bármikor megszakítható — a kész részeredmények megmaradnak.\n\nHiba esetén a futás megáll, de a hibás lépés a ↻ gombjával ÚJRAFUTTATHATÓ (előbb nyugodtan cserélj modellt vagy szolgáltatót) — vagy indítsd újra az Indítással, ami a kész lépéseket átugorva onnan folytat. A ✅ kész lépések sem vesznek el: a ↻ gombjukkal ÚJRAGENERÁLHATÓK.\n\nAz eredmény a lépés alatt jelenik meg, onnan illeszthető a szerkesztőbe. A feltöltött saját tartalmak (asszetek) minden lépésben megjelennek az AI felé.`;
+  return `${name} — ${desc}
+
+Lépések sorban futnak, kimenet továbbadódik. Stop: kész részek megmaradnak. Hibás/kész lépés: ↻ újrafuttatás.`;
 }
 
 export default function WorkflowTab() {
@@ -94,7 +96,7 @@ export default function WorkflowTab() {
 
       {/* Minőségi benchmarkok (3. kör): DOOM / Mario mérce, nem kész játék */}
       <div className="border border-zinc-800 rounded-lg p-2 bg-zinc-900/50 space-y-1.5">
-        <div className="text-[11px] text-zinc-300 font-semibold">🎯 Minőségi mérce (benchmark)</div>
+        <div className="text-[11px] text-zinc-300 font-semibold">🎯 Benchmark</div>
         <div className="flex flex-wrap gap-1.5">
           {BENCHMARKS.map((b) => (
             <Button
@@ -143,7 +145,6 @@ export default function WorkflowTab() {
         </div>
         {benchId && (
           <div className="text-[10.5px] text-zinc-400 space-y-0.5">
-            <div className="text-zinc-500">Elfogadási lista — a kézi tételeket te ítéled meg játék közben:</div>
             {BENCHMARKS.find((b) => b.id === benchId)?.acceptance.map((a) => (
               <div key={a.id}>{a.check === 'auto' ? '🤖' : '👁️'} {a.label}</div>
             ))}
@@ -159,7 +160,7 @@ export default function WorkflowTab() {
         {project.lastScreenshot && (
           <div className="flex items-center gap-2 text-[10.5px] text-zinc-500">
             <img src={project.lastScreenshot.dataUrl} alt="Utolsó előnézet-képernyőkép" className="h-10 w-16 object-cover rounded border border-zinc-700" />
-            <span>Utolsó képernyőkép: {new Date(project.lastScreenshot.at).toLocaleString('hu-HU')} — kritikus lépésnél látó modell megkapja.</span>
+            <span>{new Date(project.lastScreenshot.at).toLocaleString('hu-HU')}</span>
           </div>
         )}
       </div>
@@ -172,8 +173,7 @@ export default function WorkflowTab() {
 
       {steps.length === 0 && (
         <div className="text-[11.5px] text-zinc-500 border border-dashed border-zinc-800 rounded-lg p-4 text-center">
-          Még nincs lépés. Adj hozzá egyet a „+ Lépés” gombbal, vagy válassz gyártósort és nyomd a Betöltés gombot
-          (a 🏭 Teljes játékgyártósor a teljes 9-lépéses folyamatot tartalmazza).
+          Nincs lépés.
         </div>
       )}
 
@@ -221,7 +221,7 @@ export default function WorkflowTab() {
               defaultValue={s.prompt}
               onBlur={(e) => st.wfUpdStep(s.id, 'prompt', e.target.value)}
               className="min-h-[56px] text-[11.5px] bg-zinc-950 border-zinc-700"
-              placeholder="Mit csináljon a modell ebben a lépésben? (pl. Tervezd meg a játék menetét, még kód nélkül)"
+              placeholder="Lépés feladata…"
             />
             <div className="flex gap-1.5 mt-1.5">
               <Select value={s.kind || 'text'} onValueChange={(v) => st.wfUpdStep(s.id, 'kind', v)}>
@@ -267,7 +267,7 @@ export default function WorkflowTab() {
             )}
             {s.structured != null && (
               <details className="mt-1">
-                <summary className="text-[10.5px] text-emerald-300 cursor-pointer">🧩 Strukturált kimenet (validált JSON)</summary>
+                <summary className="text-[10.5px] text-emerald-300 cursor-pointer">🧩 JSON</summary>
                 <pre className="p-2 mt-1 bg-zinc-950 border border-zinc-800 rounded text-[10px] font-mono text-zinc-300 max-h-36 overflow-auto whitespace-pre-wrap">{JSON.stringify(s.structured, null, 2)}</pre>
               </details>
             )}
@@ -315,7 +315,6 @@ export default function WorkflowTab() {
             {s.error && (
               <div className="text-[10.5px] text-rose-300 mt-1.5">
                 {s.error}
-                <span className="block text-zinc-400 mt-0.5">Tipp: cserélj modellt vagy szolgáltatót fent, majd nyomd meg a ↻ gombot — csak ez a lépés fut újra.</span>
               </div>
             )}
           </div>

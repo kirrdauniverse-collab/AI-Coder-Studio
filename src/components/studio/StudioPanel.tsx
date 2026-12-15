@@ -155,9 +155,9 @@ export default function StudioPanel() {
             <Button size="sm" variant="outline" className="h-7 text-[11px] border-zinc-700 text-zinc-300" onClick={() => fileRef.current?.click()}>
               <Upload className="size-3.5 mr-1" /> Fájl feltöltése
             </Button>
-            <div className="text-[10.5px] text-zinc-500">Képek, hangok, JSON-ek — az aktuális projektbe kerülnek. A kódban <code>assets/&lt;fájlnév&gt;</code> hivatkozással érhetők el; az adat IndexedDB-ben tárolódik.</div>
+            <div className="text-[10.5px] text-zinc-500">Kódban: <code>assets/&lt;fájlnév&gt;</code></div>
             <div className="border border-zinc-800 rounded-lg p-2 bg-zinc-900/50">
-              <div className="text-[11px] text-zinc-300 font-semibold mb-1">📚 Beépített készlet (CC0, szabadon használható)</div>
+              <div className="text-[11px] text-zinc-300 font-semibold mb-1">📚 Beépített készlet (CC0)</div>
               <div className="flex flex-wrap gap-1.5">
                 {STARTER_ASSETS.map((d) => (
                   <Button key={d.name} size="sm" variant="outline" className="h-6 text-[10.5px] px-2 border-zinc-700 text-zinc-300" title={d.name + ' hozzáadása a projekthez'} onClick={() => { st.addAsset(d.make()); }}>
@@ -167,7 +167,7 @@ export default function StudioPanel() {
               </div>
             </div>
             {project.assets.length === 0 ? (
-              <div className="text-[11px] text-zinc-600 border border-dashed border-zinc-800 rounded-lg p-4 text-center">Nincsenek asszetek. Töltsd fel a gombbal.</div>
+              <div className="text-[11px] text-zinc-600 border border-dashed border-zinc-800 rounded-lg p-4 text-center">Nincs asszet.</div>
             ) : (
               <div className="grid grid-cols-3 gap-2">
                 {project.assets.map((a) => (
@@ -253,7 +253,7 @@ export default function StudioPanel() {
             </div>
             {project.components.length === 0 && (
               <div className="text-[11px] text-zinc-600 border border-dashed border-zinc-800 rounded-lg p-4 text-center">
-                Nincsenek komponensek. Adj hozzá a gombokkal — a kész kódtár sablonjai is itt érhetők el:
+                Nincs komponens.
               </div>
             )}
             {project.components.map((c) => (
@@ -273,7 +273,7 @@ export default function StudioPanel() {
               </div>
             ))}
             <div className="border-t border-zinc-800 pt-2 mt-2">
-              <div className="text-[10.5px] text-zinc-400 mb-1.5">Kódtár — kész sablonok (a műfajodhoz illőket a Workflow is használja):</div>
+              <div className="text-[10.5px] text-zinc-400 mb-1.5">Kódtár:</div>
               <div className="flex flex-wrap gap-1.5">
                 {LIB.templates.map((t, i) => (
                   <Button key={i} size="sm" variant="outline" className="h-6 text-[10.5px] px-2 border-zinc-700 text-zinc-400" onClick={() => insertIntoEditor(t.code)} title={`${t.name} (${t.lang}) beszúrása`}>
@@ -295,7 +295,7 @@ export default function StudioPanel() {
             </div>
             {project.scenes.length === 0 && (
               <div className="text-[11px] text-zinc-600 border border-dashed border-zinc-800 rounded-lg p-4 text-center">
-                Nincsenek jelenetek. A jelenet JSON-leírások — az AI könnyen kódra váltja őket („Kódba” gomb).
+                Nincs jelenet.
               </div>
             )}
             {project.scenes.map((s) => (
