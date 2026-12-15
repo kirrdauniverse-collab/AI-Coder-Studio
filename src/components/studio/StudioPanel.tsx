@@ -5,12 +5,15 @@
  * Az asszetek képek/hangok/JSON-ek (dataURL-ben tárolva), a komponensek
  * beilleszthető HTML-töredékek, a jelenetek szerkeszthető JSON-sablonok. */
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStudio } from '@/lib/studio/store';
 import { LIB } from '@/lib/studio/constants';
 import { assetLimitError, downloadText } from '@/lib/studio/exporters';
 import { STARTER_ASSETS } from '@/lib/studio/asset-library';
 import WorkflowTab from './WorkflowTab';
+import { editAssetImage, parseAnimationHint, validateAssets, type AssetEditOp } from '@/lib/studio/asset-edit';
+import type { Asset } from '@/lib/studio/types';
+import { spriteAnimationHelperCode } from '@/lib/studio/image-tools';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -33,6 +36,39 @@ const SCENE_BUTTONS: [('story' | 'game' | 'ui'), string][] = [
   ['game', '+ Game szint'],
   ['ui', '+ UI nézet'],
 ];
+
+
+/** Sprite-sheet animáció előnézete az asszet-kártyán (3. kör). */
+function SpritePreview({ asset }: { asset: Asset }) {
+  const anim = asset.animation;
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    if (!anim || anim.frames < 2) return;
+    const iv = setInterval(() => {
+      setFrame((f) => {
+        const next = f + 1;
+        return next >= anim.frames ? (anim.loop ? 0 : anim.frames - 1) : next;
+      });
+    }, Math.max(40, 1000 / Math.max(1, anim.fps)));
+    return () => clearInterval(iv);
+  }, [anim]);
+  if (!anim) return <img src={asset.data} alt={asset.name} className="max-h-full max-w-full object-contain" />;
+  const col = frame % anim.cols;
+  const row = Math.floor(frame / anim.cols);
+  return (
+    <div
+      title={`Animáció: ${anim.frames} képkocka, ${anim.fps} fps`}
+      style={{
+        width: 56,
+        height: 56,
+        backgroundImage: `url(${asset.data})`,
+        backgroundSize: `${anim.cols * 100}% ${anim.rows * 100}%`,
+        backgroundPosition: `${anim.cols > 1 ? (col / (anim.cols - 1)) * 100 : 0}% ${anim.rows > 1 ? (row / (anim.rows - 1)) * 100 : 0}%`,
+        imageRendering: 'pixelated',
+      }}
+    />
+  );
+}
 
 export default function StudioPanel() {
   const project = useStudio((s) => s.projects.find((p) => p.id === s.activeId));
@@ -83,6 +119,17 @@ export default function StudioPanel() {
     if (added) toast.success(`${added} asszet hozzáadva`);
   };
 
+  const runEdit = async (a: Asset, op: AssetEditOp) => {
+    try {
+      const next = await editAssetImage(a, op);
+      st.updateAsset(a.id, next);
+      toast.success('Asszet szerkesztve: ' + next.name);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const validation = validateAssets(project.assets);
+
   return (
     <div className="flex flex-col h-full min-h-0 bg-zinc-950">
       <div className="flex items-center gap-2 px-3 h-9 border-b border-zinc-800 shrink-0">
@@ -125,9 +172,16 @@ export default function StudioPanel() {
               <div className="grid grid-cols-3 gap-2">
                 {project.assets.map((a) => (
                   <div key={a.id} className="border border-zinc-800 rounded-lg p-1.5 bg-zinc-900/50">
-                    <div className="h-14 flex items-center justify-center overflow-hidden rounded bg-zinc-950 mb-1">
+                    <div
+                      className="h-14 flex items-center justify-center overflow-hidden rounded mb-1"
+                      style={
+                        a.transparent
+                          ? { backgroundImage: 'repeating-conic-gradient(#27272a 0% 25%, #18181b 0% 50%)', backgroundSize: '12px 12px' }
+                          : { background: '#09090b' }
+                      }
+                    >
                       {a.type === 'image' ? (
-                        <img src={a.data} alt={a.name} className="max-h-full max-w-full object-contain" />
+                        <SpritePreview asset={a} />
                       ) : a.type === 'audio' ? (
                         <span className="text-2xl">🎵</span>
                       ) : (
@@ -137,6 +191,22 @@ export default function StudioPanel() {
                     <div className="text-[9.5px] text-zinc-300 truncate" title={a.name}>{a.name}</div>
                     <div className="text-[9px] text-zinc-500">{a.type}{a.size ? ` · ${Math.round(a.size / 1024)} KB` : ''}</div>
                     <div className="text-[8.5px] text-zinc-600 truncate" title={(a.source || '') + ' — ' + (a.licence || '')}>{a.licence || 'licenc nincs rögzítve'}</div>
+                    {a.role && <div className="text-[8.5px] text-zinc-500 truncate" title={a.role}>🎭 {a.role}</div>}
+                    {(a.transparent || a.animation) && (
+                      <div className="text-[8.5px] text-emerald-400">
+                        {a.transparent ? 'átlátszó' : ''}{a.transparent && a.animation ? ' · ' : ''}{a.animation ? `${a.animation.frames} képkocka ${a.animation.fps}fps` : ''}
+                      </div>
+                    )}
+                    {a.palette && a.palette.length > 0 && (
+                      <div className="flex gap-0.5 mt-0.5" title={'Paletta: ' + a.palette.join(' ')}>
+                        {a.palette.slice(0, 6).map((hex) => (
+                          <span key={hex} className="inline-block size-2.5 rounded-sm border border-zinc-700" style={{ background: hex }} />
+                        ))}
+                      </div>
+                    )}
+                    {[...(a.styleWarnings || []), ...(validation.get(a.id) || [])].slice(0, 2).map((w, i) => (
+                      <div key={i} className="text-[8.5px] text-amber-400" title={w}>⚠️ {w}</div>
+                    ))}
                     {a.type === 'audio' && a.data && <audio controls src={a.data} className="w-full h-6 mt-1" />}
                     {!a.data && <div className="text-[8.5px] text-amber-400">adat betöltése… / hiányzik</div>}
                     <div className="flex gap-1 mt-1">
@@ -152,6 +222,20 @@ export default function StudioPanel() {
                         </Button>
                       )}
                     </div>
+                    {a.type === 'image' && a.data && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        <Button size="sm" variant="outline" className="h-5 text-[8.5px] px-1.5 border-zinc-700 text-zinc-300" title="Egyszínű háttér eltávolítása (átlátszó PNG)" onClick={() => runEdit(a, 'remove-bg')}>Háttér el</Button>
+                        <Button size="sm" variant="outline" className="h-5 text-[8.5px] px-1.5 border-zinc-700 text-zinc-300" title="Vízszintes tükrözés" onClick={() => runEdit(a, 'flip')}>Tükör</Button>
+                        <Button size="sm" variant="outline" className="h-5 text-[8.5px] px-1.5 border-zinc-700 text-zinc-300" title="Középső 80% kivágása" onClick={() => runEdit(a, 'crop-center')}>Vágás</Button>
+                        <Button size="sm" variant="outline" className="h-5 text-[8.5px] px-1.5 border-zinc-700 text-zinc-300" title="Méretezés 256 px-re" onClick={() => runEdit(a, 'resize-256')}>256px</Button>
+                        <Button size="sm" variant="outline" className="h-5 text-[8.5px] px-1.5 border-zinc-700 text-zinc-300" title="Átnevezés" onClick={() => { const n = prompt('Új fájlnév:', a.name); if (n) st.updateAsset(a.id, { name: n.trim() }); }}>Név</Button>
+                        <Button size="sm" variant="outline" className="h-5 text-[8.5px] px-1.5 border-zinc-700 text-zinc-300" title="Szerep módosítása" onClick={() => { const r = prompt('Szerep a játékban:', a.role || ''); if (r !== null) st.updateAsset(a.id, { role: r.trim() || undefined }); }}>Szerep</Button>
+                        <Button size="sm" variant="outline" className="h-5 text-[8.5px] px-1.5 border-zinc-700 text-zinc-300" title="Sprite-sheet animáció beállítása (pl. 4x2 8fps)" onClick={() => { const v = prompt('Animáció (pl. sprite-sheet 4x2 8fps), üres = törlés:', a.animation ? `${a.animation.cols}x${a.animation.rows} ${a.animation.fps}fps` : ''); if (v === null) return; const meta = v.trim() ? parseAnimationHint('sprite-sheet ' + v) : null; st.updateAsset(a.id, { animation: meta || undefined }); if (v.trim() && !meta) toast.error('Nem értettem: adj meg ilyet: 4x2 8fps'); }}>Anim</Button>
+                        {a.animation && (
+                          <Button size="sm" variant="outline" className="h-5 text-[8.5px] px-1.5 border-emerald-800 text-emerald-300" title="Animáció-segédkód beszúrása a játékba" onClick={() => insertIntoEditor(spriteAnimationHelperCode(a.name, { cols: a.animation!.cols, rows: a.animation!.rows, frameCount: a.animation!.frames, fps: a.animation!.fps, loop: a.animation!.loop, frameDurationMs: 1000 / a.animation!.fps, durationMs: (1000 / a.animation!.fps) * a.animation!.frames }))}>Anim-kód</Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
