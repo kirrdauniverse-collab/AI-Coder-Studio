@@ -8,7 +8,7 @@
 import { useRef } from 'react';
 import { useStudio } from '@/lib/studio/store';
 import { LIB } from '@/lib/studio/constants';
-import { downloadText } from '@/lib/studio/exporters';
+import { assetLimitError, downloadText } from '@/lib/studio/exporters';
 import WorkflowTab from './WorkflowTab';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -54,7 +54,16 @@ export default function StudioPanel() {
 
   const onAssetFiles = async (files: FileList | null) => {
     if (!files || !files.length) return;
+    let added = 0;
     for (const f of Array.from(files)) {
+      // méretkorlát már olvasás előtt (localStorage kvóta védelme)
+      const current = useStudio.getState().projects.find((x) => x.id === useStudio.getState().activeId);
+      const err = assetLimitError(current?.assets || [], f.size);
+      if (err) {
+        toast.error(f.name + ': ' + err, { duration: 8000 });
+        continue;
+      }
+      added++;
       const isImage = f.type.startsWith('image/');
       const isAudio = f.type.startsWith('audio/');
       const isJson = /\.json$/i.test(f.name);
@@ -70,7 +79,7 @@ export default function StudioPanel() {
         st.addAsset({ id: Math.random().toString(36).slice(2, 10), name: f.name, type: isJson ? 'json' : 'text', data: text, size: f.size });
       }
     }
-    toast.success(`${files.length} asszet hozzáadva`);
+    if (added) toast.success(`${added} asszet hozzáadva`);
   };
 
   return (

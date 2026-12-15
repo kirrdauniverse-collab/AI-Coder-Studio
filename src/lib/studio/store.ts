@@ -41,6 +41,8 @@ import { boundTextMiddle, callProvider, callProviderDetailed, fallbackOrder, fet
 import type { ChatMessage } from './ai';
 import { LANG_MAP } from './preview';
 import {
+  assetDataBytes,
+  assetLimitError,
   loadSessionFromServer,
   saveSessionToServer,
   importZipData,
@@ -463,6 +465,7 @@ export const useStudio = create<StudioState>((set, get) => ({
       p.files = res.files.map((f) => ({ id: uid(), name: f.name, lang: f.lang, code: f.code }));
       p.activeFileId = p.files[0].id;
       if (res.components.length) p.components = res.components;
+      if (res.assets.length) p.assets = res.assets;
       if (res.scenes.length) {
         // jelenet-típus validálás: csak ismert típus (story/game/ui) fogadható el
         p.scenes = res.scenes.map((s) => ({
@@ -473,7 +476,7 @@ export const useStudio = create<StudioState>((set, get) => ({
       set((s) => ({ projects: [...s.projects, p], activeId: p.id, view: 'code' }));
       get().persist();
       get().refreshPreview();
-      toast.success('„' + p.name + '” importálva — ' + p.files.length + ' fájl');
+      toast.success('„' + p.name + '” importálva — ' + p.files.length + ' fájl' + (p.assets.length ? ', ' + p.assets.length + ' asszet' : ''));
     } catch (e) {
       toast.error('ZIP-import hiba: ' + (e instanceof Error ? e.message : String(e)));
     }
@@ -1254,6 +1257,12 @@ ${main?.code || ''}
   addAsset(a) {
     const p = get().cur();
     if (!p) return;
+    // méretkorlát: a localStorage kvótát nem szabad asszetekkel megtölteni
+    const err = assetLimitError(p.assets, assetDataBytes(a));
+    if (err) {
+      toast.error(err, { duration: 8000 });
+      return;
+    }
     set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, assets: [...pp.assets, a], updated: Date.now() } : pp)) }));
     get().persist();
   },

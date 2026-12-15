@@ -73,3 +73,49 @@ test('extOf/mimeOf', () => {
   expect(mimeOf('css')).toBe('text/css');
   expect(mimeOf('ismeretlen')).toBe('text/plain');
 });
+
+import { buildProjectZip, assetLimitError, MAX_ASSET_BYTES } from '../../src/lib/studio/exporters';
+import type { Project } from '../../src/lib/studio/types';
+
+test('ZIP körút asszetekkel: kép és hang exportból importba visszaér', async () => {
+  const pngB64 = Buffer.from([137, 80, 78, 71, 1, 2, 3]).toString('base64');
+  const mp3B64 = Buffer.from([73, 68, 51, 4, 5, 6]).toString('base64');
+  const p = {
+    id: 'p1', name: 'Asszetes', created: 0, updated: 0, lang: 'html',
+    files: [{ id: 'f1', name: 'index.html', lang: 'html', code: '<h1>x</h1>' }],
+    activeFileId: 'f1', chat: [], components: [], scenes: [],
+    workflow: { steps: [], running: false },
+    assets: [
+      { id: 'a1', name: 'kep.png', type: 'image', data: 'data:image/png;base64,' + pngB64, size: 7 },
+      { id: 'a2', name: 'hang.mp3', type: 'audio', data: 'data:audio/mpeg;base64,' + mp3B64, size: 6 },
+      { id: 'a3', name: 'adat.json', type: 'json', data: '{"szint":3}', size: 10 },
+    ],
+  } as unknown as Project;
+  const zip = await buildProjectZip(p);
+  expect(zip.file('assets/kep.png')).toBeTruthy();
+  expect(zip.file('assets/hang.mp3')).toBeTruthy();
+  const buf = await zip.generateAsync({ type: 'uint8array' });
+  const res = await importZipData(buf);
+  expect(res).toBeTruthy();
+  expect(res!.assets).toHaveLength(3);
+  const kep = res!.assets.find((a) => a.name === 'kep.png')!;
+  expect(kep.type).toBe('image');
+  expect(kep.data).toBe('data:image/png;base64,' + pngB64);
+  const hang = res!.assets.find((a) => a.name === 'hang.mp3')!;
+  expect(hang.type).toBe('audio');
+  expect(hang.data).toContain(mp3B64);
+  const adat = res!.assets.find((a) => a.name === 'adat.json')!;
+  expect(adat.data).toBe('{"szint":3}');
+  // asszetek nem keverednek a kód-fájlok közé:
+  expect(res!.files.map((f) => f.name)).toEqual(['index.html']);
+});
+
+test('assetLimitError: egyedi és összesített korlát', () => {
+  expect(assetLimitError([], 1000)).toBe(null);
+  expect(assetLimitError([], MAX_ASSET_BYTES + 1)).toContain('túl nagy');
+  const many = [
+    { id: 'a', name: 'a.png', type: 'image' as const, data: '', size: 1400 * 1024 },
+    { id: 'b', name: 'b.png', type: 'image' as const, data: '', size: 1400 * 1024 },
+  ];
+  expect(assetLimitError(many, 1400 * 1024)).toContain('megtöltenék');
+});
