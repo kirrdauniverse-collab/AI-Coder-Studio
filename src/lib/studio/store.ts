@@ -39,6 +39,7 @@ import {
 } from './storage';
 import { callProvider, callProviderDetailed, fallbackOrder, fetchModels, TRUNCATION_NOTICE } from './ai';
 import { executeStep, stepMeta } from './workflow-run';
+import { BENCHMARKS, type BenchmarkId } from './benchmarks';
 import { projectContext } from './workflow-structured';
 import { assetDbAvailable, deleteAssetData, deleteProjectAssetData, hydrateAssetData, persistAssetData, splitProjectsForStorage, withAssetDefaults } from './asset-db';
 import type { ChatMessage } from './ai';
@@ -149,6 +150,7 @@ interface StudioState {
   wfPresetGame: () => void;
   /** Gyártósor-sablon betöltése; lépésenként automatikus modellkiosztással. */
   wfApplyPreset: (pipelineId: string) => void;
+  wfApplyBenchmark: (id: BenchmarkId) => void;
   wfClearSteps: () => void;
   wfStop: () => void;
   wfRun: () => Promise<void>;
@@ -158,7 +160,9 @@ interface StudioState {
 
   // Studio elemek
   addAsset: (a: Asset) => void;
+  updateAsset: (id: string, patch: Partial<Asset>) => void;
   delAsset: (id: string) => void;
+  setLastScreenshot: (dataUrl: string, note?: string) => void;
   addComponent: (type: string) => void;
   delComponent: (id: string) => void;
   updateComponent: (id: string, code: string) => void;
@@ -344,6 +348,15 @@ async function runWorkflowStep(projectId: string, stepId: string, index: number)
       onProgress: (note) => upd({ meta: note }),
     });
     addGeneratedAssets(projectId, outcome.assets);
+    if (outcome.screenshot) {
+      useStudio.setState((s) => ({
+        projects: s.projects.map((pp) =>
+          pp.id === projectId
+            ? { ...pp, lastScreenshot: { dataUrl: outcome.screenshot as string, at: Date.now(), note: `${index + 1}. lépés ellenőrzése` } }
+            : pp
+        ),
+      }));
+    }
     const meta = stepMeta(step, outcome, Math.round(performance.now() - t0));
     const base = {
       result: outcome.result,
@@ -352,6 +365,7 @@ async function runWorkflowStep(projectId: string, stepId: string, index: number)
       tokensIn: outcome.tokensIn,
       tokensOut: outcome.tokensOut,
       check: outcome.check,
+      screenshotUsed: outcome.screenshotUsed,
     };
     if (outcome.truncated) toast.warning(`${index + 1}. lépés válasza csonkolt (tokenlimit)`, { duration: 8000 });
     if (outcome.error) {
@@ -1195,6 +1209,40 @@ ${projectContext(p)}${assetInventory(p)}`;
     toast.success(pl.emoji + ' ' + pl.name + ' betöltve: ' + steps.length + ' lépés (modellkiosztással)');
   },
 
+  // Minőségi benchmark betöltése (3. kör): DOOM-szintű FPS vagy
+  // Mario-szintű platformer mérce-lépéssora. Nem kész játék — az AI
+  // építi a vázat az ötletből, az elfogadási lista a Workflow fülön látszik.
+  wfApplyBenchmark(id) {
+    const p = get().cur();
+    if (!p) return;
+    const def = BENCHMARKS.find((b) => b.id === id);
+    if (!def) return;
+    const wf = get().wfEnsure();
+    if (wf.running) {
+      toast.warning('Futás közben a benchmark nem tölthető be');
+      return;
+    }
+    const st = get();
+    const pid = st.settings.provider;
+    const steps: WfStep[] = def.workflowSteps.map((s) => ({
+      id: uid(),
+      prompt: s.title + ': ' + s.prompt,
+      pid,
+      model: st.getModel(pid),
+      status: 'pending',
+      result: '',
+      error: '',
+      kind: s.kind,
+      meta: def.emoji + ' ' + def.name + ' benchmark',
+    }));
+    set((s) => ({
+      projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, workflow: { steps, running: false } } : pp)),
+      studioTab: 'workflow',
+    }));
+    get().persist();
+    toast.success(def.emoji + ' ' + def.name + ' benchmark betöltve: ' + steps.length + ' lépés');
+  },
+
   wfClearSteps() {
     const p = get().cur();
     if (!p) return;
@@ -1298,6 +1346,37 @@ ${projectContext(p)}${assetInventory(p)}`;
       return;
     }
     set((s) => ({ projects: s.projects.map((pp) => (pp.id === p.id ? { ...pp, assets: [...pp.assets.filter((x) => x.name !== a.name), withAssetDefaults(a)], updated: Date.now() } : pp)) }));
+    get().persist();
+  },
+
+  updateAsset(id, patch) {
+    const p = get().cur();
+    if (!p) return;
+    const old = p.assets.find((x) => x.id === id);
+    if (!old) return;
+    const next = { ...old, ...patch, id: old.id };
+    // méretkorlát a többi asszethez képest (szerkesztés nem fújhatja fel a projektet)
+    const err = assetLimitError(p.assets.filter((x) => x.id !== id), assetDataBytes(next));
+    if (err) {
+      toast.error(err, { duration: 8000 });
+      return;
+    }
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id ? { ...pp, assets: pp.assets.map((x) => (x.id === id ? withAssetDefaults(next) : x)), updated: Date.now() } : pp
+      ),
+    }));
+    get().persist();
+  },
+
+  setLastScreenshot(dataUrl, note) {
+    const p = get().cur();
+    if (!p || !dataUrl.startsWith('data:image/')) return;
+    set((s) => ({
+      projects: s.projects.map((pp) =>
+        pp.id === p.id ? { ...pp, lastScreenshot: { dataUrl, at: Date.now(), note }, updated: Date.now() } : pp
+      ),
+    }));
     get().persist();
   },
 

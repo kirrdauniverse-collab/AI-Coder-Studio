@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useStudio } from '@/lib/studio/store';
 import { PIPELINES, PROVIDERS } from '@/lib/studio/constants';
 import { extractCode } from '@/lib/studio/preview';
+import { BENCHMARKS, validateBenchmarkOutput, type BenchmarkId } from '@/lib/studio/benchmarks';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -39,6 +40,8 @@ export default function WorkflowTab() {
   const wfBusy = useStudio((s) => s.wfBusy);
   const st = useStudio();
   const [presetId, setPresetId] = useState('teljes');
+  const [benchId, setBenchId] = useState<BenchmarkId | ''>('');
+  const [benchResult, setBenchResult] = useState<string[]>([]);
   const preset = PIPELINES[presetId];
 
   if (!project) return null;
@@ -87,6 +90,78 @@ export default function WorkflowTab() {
         <Button size="sm" variant="ghost" className="h-7 text-[11px] text-zinc-400 hover:text-rose-300" onClick={() => { if (steps.length && confirm('Törlöd a teljes lépéssort az eredményekkel együtt?')) st.wfClearSteps(); }} title="A teljes lépéssor törlése">
           <Trash2 className="size-3.5 mr-1" /> Törlés
         </Button>
+      </div>
+
+      {/* Minőségi benchmarkok (3. kör): DOOM / Mario mérce, nem kész játék */}
+      <div className="border border-zinc-800 rounded-lg p-2 bg-zinc-900/50 space-y-1.5">
+        <div className="text-[11px] text-zinc-300 font-semibold">🎯 Minőségi mérce (benchmark)</div>
+        <div className="flex flex-wrap gap-1.5">
+          {BENCHMARKS.map((b) => (
+            <Button
+              key={b.id}
+              size="sm"
+              variant="outline"
+              className="h-7 text-[11px] border-zinc-700 text-zinc-300"
+              title={b.ideaPrompt}
+              onClick={() => {
+                if (steps.length && !confirm('A „' + b.name + '” benchmark ' + b.workflowSteps.length + ' lépést tölt be, a meglévő lépések cserélődnek. Folytatod?')) return;
+                setBenchId(b.id);
+                setBenchResult([]);
+                st.wfApplyBenchmark(b.id);
+              }}
+            >
+              {b.emoji} {b.name}
+            </Button>
+          ))}
+          {benchId && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-[11px] border-emerald-800 text-emerald-300"
+              title="Automatikus füstellenőrzés a jelenlegi kódon (nem bizonyíték, jelzés)"
+              onClick={() => {
+                const def = BENCHMARKS.find((b) => b.id === benchId);
+                if (!def) return;
+                const code = project.files.map((f) => f.code).join('\n');
+                const planText = steps.map((x) => x.result).join('\n');
+                const v = validateBenchmarkOutput(def, {
+                  planText,
+                  code,
+                  assetNames: project.assets.map((a) => a.name),
+                  manifestRoles: project.assets.map((a) => a.role || ''),
+                });
+                setBenchResult([
+                  ...v.passed.map((x) => '✅ ' + x),
+                  ...v.failed.map((x) => '❌ ' + x),
+                  ...v.warnings.map((x) => '⚠️ ' + x),
+                ]);
+              }}
+            >
+              Füstellenőrzés
+            </Button>
+          )}
+        </div>
+        {benchId && (
+          <div className="text-[10.5px] text-zinc-400 space-y-0.5">
+            <div className="text-zinc-500">Elfogadási lista — a kézi tételeket te ítéled meg játék közben:</div>
+            {BENCHMARKS.find((b) => b.id === benchId)?.acceptance.map((a) => (
+              <div key={a.id}>{a.check === 'auto' ? '🤖' : '👁️'} {a.label}</div>
+            ))}
+          </div>
+        )}
+        {benchResult.length > 0 && (
+          <div className="text-[10.5px] space-y-0.5 border-t border-zinc-800 pt-1.5">
+            {benchResult.map((line, i) => (
+              <div key={i} className={line.startsWith('❌') ? 'text-rose-300' : line.startsWith('⚠️') ? 'text-amber-300' : 'text-emerald-300'}>{line}</div>
+            ))}
+          </div>
+        )}
+        {project.lastScreenshot && (
+          <div className="flex items-center gap-2 text-[10.5px] text-zinc-500">
+            <img src={project.lastScreenshot.dataUrl} alt="Utolsó előnézet-képernyőkép" className="h-10 w-16 object-cover rounded border border-zinc-700" />
+            <span>Utolsó képernyőkép: {new Date(project.lastScreenshot.at).toLocaleString('hu-HU')} — kritikus lépésnél látó modell megkapja.</span>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">

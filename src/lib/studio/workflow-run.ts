@@ -26,6 +26,8 @@ import {
 import type { Asset, LangKey, Project, WfCheckInfo, WfStep } from './types';
 import { uid } from './storage';
 import { assetManifestText } from './asset-library';
+import { biblePaletteFromStructured, processGeneratedImage, validateAssets } from './asset-edit';
+import { isVisionCapableModel, screenshotMessageParts } from './screenshot';
 
 export interface StepOutcome {
   result: string;
@@ -36,6 +38,8 @@ export interface StepOutcome {
   assets: Asset[]; // a projektbe felveendő új asszetek
   error?: string; // részleges hiba (pl. képgenerálás elhasalt) — az eredmény megmarad
   truncated: boolean;
+  screenshot?: string; // ellenőrző hurok előnézet-képe (3. kör)
+  screenshotUsed?: boolean;
 }
 
 function assetInventory(p: Project): string {
@@ -63,7 +67,7 @@ export function findStyleBible(steps: WfStep[], currentResult?: string): string 
 
 function kindInstruction(step: WfStep): string {
   if (step.kind === 'image') {
-    return '\n\nFONTOS: sprite/objektum-készletet tervezz egységes stílusban (style bible). A válasz végén soronként adj legfeljebb 4 képpromptot pontosan ebben a formában: IMAGE: fajlnev.jpg | szerep (pl. főhős sprite) | angol képprompt. Ezekből valódi képek készülnek asszetként, mindegyik ugyanazzal a style bible-lel.';
+    return '\n\nFONTOS: sprite/objektum-készletet tervezz egységes stílusban (style bible). A válasz végén soronként adj legfeljebb 4 képpromptot pontosan ebben a formában: IMAGE: fajlnev.png | szerep (pl. főhős sprite, ellenfél sprite-sheet 4x2 8fps) | angol képprompt. Sprite-nál egyszínű (magenta) hátteret kérj a promptban, hogy átlátszóvá tehető legyen; animált szereplőnél sprite-sheet rácsot adj meg (pl. 4x2). Háttér/textúra szerepnél teljes képet kérj. Ezekből valódi képek készülnek asszetként, mindegyik ugyanazzal a style bible-lel.';
   }
   if (step.kind === 'sound') {
     return '\n\nFONTOS: a válasz végén soronként sorold fel a hangokat pontosan ebben a formában: SOUND: fajlnev.wav | tipus — tipus: ugras, pont, talalat, vesztes, gyozelem, katt, dallam. Ezekből valódi WAV hangfájlok készülnek asszetként.';
@@ -141,15 +145,27 @@ export async function executeStep(opts: {
     kindInstruction(step);
   const tokensIn = estimateTokens(systemPrompt + user);
   const model = step.model || opts.fallbackModel;
+  // Kritikus/tesztelő lépés: az utolsó előnézet-képernyőkép csatolása
+  // látó modellnek, hogy a bírálat a valódi látványról szóljon (3. kör).
+  const wantsCritic = /kritikus|b[ií]r[aá]l|tesztel|ellen[oő]rizd a j[aá]t[eé]kot|n[eé]zd meg/i.test(step.prompt);
+  const shotForCritic = wantsCritic && p.lastScreenshot?.dataUrl && isVisionCapableModel(model, step.pid)
+    ? p.lastScreenshot.dataUrl
+    : undefined;
   const detailed = await callProviderDetailed(step.pid, model, [
     { role: 'system', content: systemPrompt },
-    { role: 'user', content: user },
+    {
+      role: 'user',
+      content: shotForCritic
+        ? (screenshotMessageParts(user + '\n\nA csatolt kép az előnézet utolsó képernyőképe — ez alapján bíráld a látványt is.', shotForCritic) as never)
+        : user,
+    },
   ], signal);
   let result = (detailed.truncated ? detailed.text + TRUNCATION_NOTICE : detailed.text).trim();
   const structured = parseStructured(result) || undefined;
   const assets: Asset[] = [];
   let error: string | undefined;
   let check: WfCheckInfo | undefined;
+  let screenshot: string | undefined;
 
   if (step.kind === 'image') {
     const specs = parseImageSpecs(result, 4);
@@ -160,14 +176,28 @@ export async function executeStep(opts: {
       for (const spec of specs) {
         opts.onProgress?.('Kép generálása: ' + spec.name);
         try {
-          const asset = await generateImageAsset(spec, signal, findStyleBible(allSteps, result));
+          const raw = await generateImageAsset(spec, signal, findStyleBible(allSteps, result));
+          const asset = await processGeneratedImage(raw);
           assets.push(asset);
-          notes.push(`- ✅ ${asset.name} (${Math.round((asset.size || 0) / 1024)} KB) — hivatkozás: assets/${asset.name}`);
+          notes.push(
+            `- ✅ ${asset.name} (${Math.round((asset.size || 0) / 1024)} KB${asset.transparent ? ', átlátszó háttér' : ''}${asset.animation ? `, sprite-sheet ${asset.animation.cols}×${asset.animation.rows} ${asset.animation.fps}fps` : ''}) — hivatkozás: assets/${asset.name}`
+          );
+          for (const w of asset.styleWarnings || []) notes.push(`  - ⚠️ ${w}`);
         } catch (e) {
           if (e instanceof Error && e.name === 'AbortError') throw e;
           const msg = e instanceof Error ? e.message : String(e);
           notes.push(`- ❌ ${spec.name}: ${msg}`);
           error = 'Képgenerálási hiba: ' + msg;
+        }
+      }
+      // stílus-/manifest-validálás a style bible palettája ellen (3. kör)
+      const biblePalette = allSteps.flatMap((st) => biblePaletteFromStructured(st.structured));
+      const validation = validateAssets(assets, biblePalette);
+      for (const a of assets) {
+        const warns = validation.get(a.id) || [];
+        if (warns.length) {
+          a.styleWarnings = [...(a.styleWarnings || []), ...warns];
+          for (const w of warns) notes.push(`- ⚠️ ${a.name}: ${w}`);
         }
       }
       result += '\n\n### Generált képek\n' + notes.join('\n');
@@ -196,6 +226,7 @@ export async function executeStep(opts: {
       let rounds = 0;
       let fixed = false;
       let chk = await checkProject(temp);
+      if (chk.screenshot) screenshot = chk.screenshot;
       while (chk.errors.length && rounds < MAX_CHECK_ROUNDS) {
         rounds++;
         opts.onProgress?.(`Ellenőrzés hibát talált, automatikus javítás (${rounds}/${MAX_CHECK_ROUNDS})…`);
@@ -204,9 +235,15 @@ export async function executeStep(opts: {
           `Az előző kód ellenőrzése ezeket a hibákat találta:\n${chk.errors.map((e) => '- ' + e).join('\n')}\n\n` +
           `Javítsd ki a kódot. Add meg a TELJES javított fájlt egyetlen kódblokkban, a célfájl útvonalával a nyelv után. Rövid magyarázat elég.\n\nA hibás kód:\n\`\`\`${block?.lang || ''}\n${block?.code || ''}\n\`\`\``;
         try {
+          const fixShot = screenshot && isVisionCapableModel(model, step.pid) ? screenshot : undefined;
           const fix = await callProviderDetailed(step.pid, model, [
             { role: 'system', content: systemPrompt },
-            { role: 'user', content: fixPrompt },
+            {
+              role: 'user',
+              content: fixShot
+                ? (screenshotMessageParts(fixPrompt + '\n\nA csatolt kép a hibás előnézet képernyőképe.', fixShot) as never)
+                : fixPrompt,
+            },
           ], signal);
           const fixBlock = extractCode(fix.text);
           if (!fixBlock) break;
@@ -214,6 +251,7 @@ export async function executeStep(opts: {
           const candTemp = projectWithStepCode(p, candidate);
           if (!candTemp) break;
           const candChk = await checkProject(candTemp);
+          if (candChk.screenshot) screenshot = candChk.screenshot;
           if (candChk.errors.length < chk.errors.length) {
             result = candidate;
             temp = candTemp;
@@ -251,6 +289,8 @@ export async function executeStep(opts: {
     assets,
     error,
     truncated: detailed.truncated,
+    screenshot,
+    screenshotUsed: !!shotForCritic,
   };
 }
 
@@ -272,5 +312,7 @@ export function stepMeta(step: WfStep, outcome: StepOutcome, ms: number): string
     );
   }
   if (outcome.truncated) parts.push('⚠️ csonkolt');
+  if (outcome.screenshot) parts.push('📸 képernyőkép mentve');
+  if (outcome.screenshotUsed) parts.push('👁️ képernyőkép csatolva');
   return parts.join(' · ');
 }
