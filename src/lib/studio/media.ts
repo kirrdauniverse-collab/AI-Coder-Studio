@@ -108,17 +108,24 @@ export function sanitizeAssetName(name: string, defaultExt: string): string {
   return n.slice(0, 80);
 }
 
+export interface ImageUrlOptions {
+  width?: number;
+  height?: number;
+  seed?: number;
+  model?: string;
+}
+
 /** Pollinations kép-URL építése (klasszikus végpont). Kulcs esetén a kulcs
  *  fejlécben megy (fetch), nem az URL-ben.
  *  ⚠️ A klasszikus végpont ingyenes korlátja 1 kép / 45 mp hálózatonként
  *  (2026-12-15 élő Mario-futás: a 2. kép HTTP 402 FREE_LIMIT-tel elhasalt,
  *  és a workflow megállt). Kulccsal ezért a gen végpont az elsődleges. */
-export function pollinationsImageUrl(prompt: string, seed = 42): string {
+export function pollinationsImageUrl(prompt: string, seed = 42, opts: ImageUrlOptions = {}): string {
   const q = new URLSearchParams({
-    width: '1024',
-    height: '1024',
-    seed: String(seed),
-    model: 'flux',
+    width: String(opts.width || 1024),
+    height: String(opts.height || 1024),
+    seed: String(opts.seed ?? seed),
+    model: opts.model || 'flux',
     nologo: 'true',
     referrer: 'ai-coder-studio',
   });
@@ -127,15 +134,136 @@ export function pollinationsImageUrl(prompt: string, seed = 42): string {
 
 /** Kulcsos gen képvégpont (2026-12-15 élő próba: kulccsal HTTP 200,
  *  valódi JPEG, a klasszikus 45 mp-es korlát nélkül). */
-export function pollinationsGenImageUrl(prompt: string, seed = 42): string {
+export function pollinationsGenImageUrl(prompt: string, seed = 42, opts: ImageUrlOptions = {}): string {
   const q = new URLSearchParams({
-    width: '1024',
-    height: '1024',
-    seed: String(seed),
-    model: 'flux',
+    width: String(opts.width || 1024),
+    height: String(opts.height || 1024),
+    seed: String(opts.seed ?? seed),
+    model: opts.model || 'flux',
     nologo: 'true',
   });
   return `https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?${q.toString()}`;
+}
+
+/* ————— Képgenerálási terv szerep szerint (2026-12-15, Sanyi kritikája:
+ *  „azok a háttérképek elég gyengék”) —————
+ *  A gyenge háttér okai: minden kép 1024×1024 négyzetes volt (a háttér
+ *  széthúzva/vágva jelent meg), minden kép ugyanazzal a 42-es seeddel
+ *  készült, a háttérprompt semmilyen kompozíciós/minőségi kiegészítést
+ *  nem kapott, és a gyors flux schnell volt az egyetlen modell. Az
+ *  Orgasmopolis főkép színvonala részletes promptból és széles
+ *  kompozícióból jött — ezt hozzuk át ide:
+ *  - háttér/parallax/főkép: 1536×864 széles, rétegzett mélység,
+ *    atmoszférikus fény, részletes festői (vagy pixel-art) kidolgozás;
+ *  - kulccsal a gen végpont erősebb modellje (gptimage) az elsődleges
+ *    háttérhez/főképhez, flux tartalékkal — egyenleghiba esetén őszinte
+ *    visszalépés, nem csendes minőségromlás-jelzés nélkül (a forrás rögzíti);
+ *  - sprite/sheet/textúra: zimage (2× felskálázó Flux) elsődleges kulccsal,
+ *    flux tartalék; a magenta kulcsolási szabály változatlan;
+ *  - seed asszetenként, név+prompt hash-ből: különböző, de reprodukálható. */
+
+export type ImageAssetKind = 'background' | 'parallax' | 'texture' | 'sprite-sheet' | 'sprite' | 'art';
+
+export interface ImageGenerationPlan {
+  kind: ImageAssetKind;
+  width: number;
+  height: number;
+  seed: number;
+  /** Kulcsos gen végponton elsődleges modell. */
+  preferredModel: string;
+  /** A ténylegesen kiküldött, gazdagított prompt. */
+  prompt: string;
+}
+
+export function imageAssetKind(spec: ImageSpec): ImageAssetKind {
+  const s = ((spec.role || '') + ' ' + spec.name + ' ' + spec.prompt).toLowerCase();
+  if (parseAnimationHint((spec.role || '') + ' ' + spec.prompt)) return 'sprite-sheet';
+  if (/parallax|parallaxis|h[aá]tt[eé]rr[eé]teg|background layer|t[aá]voli|distant layer/.test(s)) return 'parallax';
+  if (/text[uú]r|texture|csempe|tile ?set|tileset|faltext|wall texture|padl[oó]text/.test(s)) return 'texture';
+  if (/h[aá]tt[eé]r|background|backdrop|scenery|t[aá]jk[eé]p|landscape|[eé]gbolt|sky/.test(s)) return 'background';
+  if (needsTransparency((spec.role || '') + ' ' + spec.name)) return 'sprite';
+  return 'art';
+}
+
+/** Determinisztikus seed asszetenként (FNV-1a hash a név+prompt párosból). */
+export function imageSeedFor(spec: ImageSpec): number {
+  const text = spec.name + '|' + spec.prompt;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0) % 1000000;
+}
+
+function isPixelStyle(text: string): boolean {
+  return /pixel|retro|8[- ]?bit|16[- ]?bit|chiptune|arcade sprite/i.test(text || '');
+}
+
+/** Szerep szerinti képgenerálási terv: méret, modell, gazdagított prompt.
+ *  A gazdagítás a modell rövid promptját egészíti ki kompozícióval,
+ *  fénnyel és részletességgel — a style bible továbbra is minden
+ *  asszetre egységesen vonatkozik. */
+export function planImageGeneration(spec: ImageSpec, styleBible?: string): ImageGenerationPlan {
+  const kind = imageAssetKind(spec);
+  const pixel = isPixelStyle((styleBible || '') + ' ' + spec.prompt);
+  const quality = pixel
+    ? 'detailed 16-bit pixel art, crisp pixels, rich color palette, clean readable shapes'
+    : 'richly detailed digital painting, vibrant colors, atmospheric lighting, sharp focus, high detail';
+  let width = 1024;
+  let height = 1024;
+  let preferredModel = 'zimage';
+  let suffix = '';
+  switch (kind) {
+    case 'background':
+      width = 1536;
+      height = 864;
+      preferredModel = 'gptimage';
+      suffix =
+        `, wide 16:9 game background scenery, layered depth with foreground, midground and distant background, ` +
+        `atmospheric perspective, dramatic sky, ${quality}, no characters, no text, no watermark, no UI`;
+      break;
+    case 'parallax':
+      width = 1536;
+      height = 864;
+      preferredModel = 'gptimage';
+      suffix =
+        `, wide 16:9 parallax background layer for a side-scrolling game, soft distant scenery, ` +
+        `horizontally seamless tileable edges, calm colors that sit behind gameplay, ${quality}, ` +
+        `no characters, no text, no watermark, no UI`;
+      break;
+    case 'art':
+      width = 1536;
+      height = 864;
+      preferredModel = 'gptimage';
+      suffix = `, wide 16:9 cinematic game key art, strong composition, ${quality}, no text, no watermark`;
+      break;
+    case 'texture':
+      suffix =
+        ', seamless tileable texture filling the whole frame, flat frontal view, even lighting, ' +
+        'no perspective, no objects, no text, detailed surface pattern';
+      break;
+    case 'sprite-sheet': {
+      const anim = parseAnimationHint((spec.role || '') + ' ' + spec.prompt);
+      width = 1536;
+      height = 1024;
+      suffix =
+        (anim ? spriteSheetPromptSuffix(anim.cols, anim.rows) : spritePromptSuffix()) +
+        `, crisp silhouette, bold clean outline, vibrant colors, ${pixel ? 'detailed pixel art' : 'detailed game art'}`;
+      break;
+    }
+    case 'sprite':
+      suffix =
+        spritePromptSuffix() +
+        `, crisp silhouette, bold clean outline, vibrant colors, ${pixel ? 'detailed pixel art' : 'detailed game art'}`;
+      break;
+  }
+  // A szerep-kiegészítés kerül a prompt VÉGÉRE: sprite-nál a magenta
+  // kulcsolási háttér utasítása így nem hígul fel a style bible mögött
+  // (2026-12-15 élő próba: flux kék hátteret adott magenta helyett).
+  const prompt =
+    spec.prompt.replace(/[\s.]+$/, '') + (styleBible ? '. Consistent style: ' + styleBible.replace(/[\s.]+$/, '') : '') + suffix;
+  return { kind, width, height, seed: imageSeedFor(spec), preferredModel, prompt };
 }
 
 /** Képvégpont-sorrend: kulccsal gen elsődleges + klasszikus tartalék,
@@ -176,11 +304,16 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /** Egy kép legenerálása Pollinations-szal, asszetként visszaadva.
- *  Kulccsal a gen végpont az elsődleges (nincs 45 mp-es klasszikus korlát),
- *  hiba esetén a klasszikus a tartalék. Korlát-hibánál (402/429/503)
- *  a szolgáltató „Retry after Xs” jelzését követve újrapróbál (max 2×,
- *  legfeljebb 50 mp várakozással) — így egy 8 képes Mario-készlet sem
- *  hasal el a második képnél. Végső hibánál érthető magyar hibát dob. */
+ *  A terv szerep szerinti (planImageGeneration): háttér széles és
+ *  részletes prompttal, kulccsal erősebb modellel (gptimage/zimage),
+ *  flux tartalékkal; kulcs nélkül a klasszikus flux marad.
+ *  Korlát-hibánál (402/429/503) a flux-útvonal a szolgáltató
+ *  „Retry after Xs” jelzését követve újrapróbál (max 2×, legfeljebb
+ *  50 mp várakozással) — így egy 8 képes Mario-készlet sem hasal el a
+ *  második képnél. Az erősebb modell egyenleg-/kvótahibájánál nem
+ *  várakozunk, hanem azonnal fluxra lépünk vissza, és ezt a
+ *  folyamatjelzés és az asszet forrása őszintén rögzíti.
+ *  Végső hibánál érthető magyar hibát dob. */
 export async function generateImageAsset(
   spec: ImageSpec,
   signal?: AbortSignal,
@@ -191,19 +324,32 @@ export async function generateImageAsset(
   const headers: Record<string, string> = {};
   if (key) headers.Authorization = 'Bearer ' + key;
   const anim = parseAnimationHint((spec.role || '') + ' ' + spec.prompt);
-  const suffix = anim
-    ? spriteSheetPromptSuffix(anim.cols, anim.rows)
-    : needsTransparency((spec.role || '') + ' ' + spec.name)
-      ? spritePromptSuffix()
-      : '';
-  const fullPrompt = spec.prompt + suffix + (styleBible ? '. Consistent style: ' + styleBible : '');
+  const plan = planImageGeneration(spec, styleBible);
+  const fullPrompt = plan.prompt;
+  const urlOpts: ImageUrlOptions = { width: plan.width, height: plan.height, seed: plan.seed };
+
+  // Próbálkozási sorrend: kulccsal gen+erős modell → gen+flux → klasszikus
+  // flux; kulcs nélkül csak klasszikus flux (ott nincs modellválaszték).
+  const routes: { endpoint: 'gen' | 'classic'; model: string; premium: boolean }[] = key
+    ? [
+        { endpoint: 'gen', model: plan.preferredModel, premium: plan.preferredModel !== 'flux' },
+        { endpoint: 'gen', model: 'flux', premium: false },
+        { endpoint: 'classic', model: 'flux', premium: false },
+      ]
+    : [{ endpoint: 'classic', model: 'flux', premium: false }];
 
   let blob: Blob | null = null;
   let usedEndpoint = '';
+  let usedModel = '';
   let lastError = '';
-  for (const endpoint of pollinationsImageEndpoints(!!key)) {
-    const url = endpoint === 'gen' ? pollinationsGenImageUrl(fullPrompt) : pollinationsImageUrl(fullPrompt);
-    for (let attempt = 0; attempt < 3 && !blob; attempt++) {
+  for (const route of routes) {
+    const endpoint = route.endpoint;
+    const url =
+      endpoint === 'gen'
+        ? pollinationsGenImageUrl(fullPrompt, plan.seed, { ...urlOpts, model: route.model })
+        : pollinationsImageUrl(fullPrompt, plan.seed, { ...urlOpts, model: route.model });
+    const maxAttempts = route.premium ? 1 : 3;
+    for (let attempt = 0; attempt < maxAttempts && !blob; attempt++) {
       let r: Response;
       try {
         r = await fetch(url, { headers, signal });
@@ -217,6 +363,7 @@ export async function generateImageAsset(
         if (b.type.startsWith('image/') && b.size >= 1000) {
           blob = b;
           usedEndpoint = endpoint;
+          usedModel = route.model;
         } else {
           lastError = 'A képgenerátor nem képet adott vissza (' + (b.type || 'ismeretlen típus') + ', ' + b.size + ' bájt)';
         }
@@ -233,7 +380,15 @@ export async function generateImageAsset(
         (body ? ' Részlet: ' + body.slice(0, 160) : '');
       const retryS = parseRetryAfterSeconds(body);
       const retryable = r.status === 402 || r.status === 429 || r.status === 503;
-      if (!retryable || attempt === 2) break;
+      if (route.premium) {
+        // Erős modell egyenleg-/kvótahibája: nem várakozunk, fluxra
+        // lépünk vissza, és ezt őszintén jelezzük.
+        onProgress?.(
+          `A(z) ${route.model} képi modell nem elérhető (HTTP ${r.status}), visszalépés fluxra: ${spec.name}`
+        );
+        break;
+      }
+      if (!retryable || attempt === maxAttempts - 1) break;
       const waitS = Math.min(retryS ?? 10, 50);
       onProgress?.(`Képgenerátor-korlát (HTTP ${r.status}), várakozás ${waitS} mp, majd újrapróbálás: ${spec.name}`);
       await abortableSleep(waitS * 1000, signal);
@@ -248,12 +403,15 @@ export async function generateImageAsset(
     type: 'image',
     data,
     size: blob.size,
-    source: usedEndpoint === 'gen' ? 'Pollinations képgenerátor (flux, gen végpont, kulcsos)' : 'Pollinations képgenerátor (flux, klasszikus végpont)',
+    source:
+      usedEndpoint === 'gen'
+        ? `Pollinations képgenerátor (${usedModel}, gen végpont, kulcsos, ${plan.width}×${plan.height})`
+        : `Pollinations képgenerátor (${usedModel || 'flux'}, klasszikus végpont, ${plan.width}×${plan.height})`,
     licence: 'Generált kép — a szolgáltató feltételei szerint használható; kereskedelmi használat előtt ellenőrizd a Pollinations feltételeit',
-    prompt: spec.prompt,
+    prompt: fullPrompt,
     role: spec.role,
-    width: 1024,
-    height: 1024,
+    width: plan.width,
+    height: plan.height,
     animation: anim || undefined,
   };
 }

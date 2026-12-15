@@ -29,7 +29,7 @@ export function needsTransparency(roleOrName: string): boolean {
 /** Képprompt-kiegészítés sprite-hoz: egyszínű, lapos háttér, hogy a
  *  háttér-eltávolítás (chroma-key) megbízhatóan működjön. */
 export function spritePromptSuffix(): string {
-  return ', single subject centered, full body visible, solid flat pure magenta background (#FF00FF), no shadow, no ground, no text, game sprite';
+  return ', isolated single subject centered, full body visible, on a solid flat uniform pure magenta background (#FF00FF) filling the entire background, the background must be plain magenta color only, no shadow, no ground, no scenery, no text, game sprite';
 }
 
 export function spriteSheetPromptSuffix(cols: number, rows: number): string {

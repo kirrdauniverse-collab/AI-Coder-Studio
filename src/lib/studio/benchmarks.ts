@@ -41,7 +41,9 @@ export interface BenchmarkDef {
 
 const IMAGE_FORMAT_NOTE =
   'Minden képhez pontosan egy sort adj ebben a formában: IMAGE: fajlnev.jpg | szerep magyarul | English image prompt. ' +
-  'A képpromptok angolul legyenek. A sprite-okat sprite sheet formában kérd: egyenletes rácsban elrendezett képkockák, ' +
+  'A képpromptok angolul legyenek, és RÉSZLETES jelenetleírások legyenek (legalább 25-40 szó: téma, kompozíció, fény, színek, hangulat), ' +
+  'ne pár szavas címkék — a rövid prompt gyenge képet ad. Háttérnél írd le az előteret, a középtávot és a távoli hátteret is, szereplő nélkül. ' +
+  'A sprite-okat sprite sheet formában kérd: egyenletes rácsban elrendezett képkockák, ' +
   'teljesen egyszínű, sima magenta (#FF00FF) háttérrel, árnyék és szöveg nélkül — így a háttér később átlátszóvá kulcsolható. ' +
   'Minden prompt kövesse a style bible-t (ugyanaz a nézet, körvonal, fény és részletesség), hogy a készlet egységes legyen.';
 
@@ -702,7 +704,7 @@ const STUB_ASSETS: Record<BenchmarkId, { images: [string, string, string][]; sou
       ['ellenseg-sprite.jpg', 'ellenség sprite', 'round mushroom enemy sprite sheet, walk frames in a grid, side view, solid flat magenta background #FF00FF, no shadow, no text'],
       ['csempe-keszlet.jpg', 'csempekészlet', 'platformer tile set sprite sheet, ground brick question block and pipe tiles in a grid, solid flat magenta background #FF00FF, no shadow, no text'],
       ['erme.jpg', 'érme', 'spinning gold coin sprite sheet, 4 frames in a row, solid flat magenta background #FF00FF, no shadow, no text'],
-      ['hatter-hegyek.jpg', 'parallax háttér', 'layered green hills and clouds parallax background, side view, full frame, no characters'],
+      ['hatter-hegyek.jpg', 'parallax háttér', 'lush green rolling hills with round trees and flowers in the foreground, soft blue mountains and a bright sky with fluffy white clouds in the far distance, warm morning sunlight, cheerful colorful platformer world, side view, no characters'],
     ],
     sounds: [
       ['ugras.wav', 'ugras', 440],
