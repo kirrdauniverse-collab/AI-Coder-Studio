@@ -1,16 +1,9 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+// Rendszerbetűk (1. kör, 7. tétel): korábban a next/font/google a build
+// közben töltötte le a Geist betűtípust — internet nélkül a build elbukott.
+// A betűkészleteket a globals.css --font-sans/--font-mono változói adják.
 
 export const metadata: Metadata = {
   title: "Kódstúdió — AI-val együttfejlesztő környezet",
@@ -30,7 +23,7 @@ export default function RootLayout({
   return (
     <html lang="hu" suppressHydrationWarning>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
+        className="antialiased bg-background text-foreground"
       >
         {children}
       </body>
