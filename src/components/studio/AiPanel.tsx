@@ -38,7 +38,7 @@ import {
 
 const HELP = [
   { k: 'Szolgáltató + Modell', v: 'Itt választod ki, melyik AI írja a kódot. A ⟳ gomb lekéri a szolgáltató élő modelllistáját.' },
-  { k: 'Pollinations', v: 'Alap lista kulcs nélkül is látszik, de a hívásokat a Cloudflare-Turnstile gyakran 403-cal blokkolja. Az ingyenes API-kulccsal (auth.pollinations.ai → Beállítások) megbízható a működés és több modell jön be a ⟳ frissítéssel.' },
+  { k: 'Pollinations', v: 'A szöveg/kódgeneráláshoz ingyenes API-kulcs kell (auth.pollinations.ai → Beállítások); kulcs nélkül a szolgáltató 401-et ad, a lista csak előnézet. Kulcs után a ⟳ a valós élő modelllistát hozza le. A képgenerálás kulcs nélkül is megy.' },
   { k: 'Puter (fiók)', v: 'API-kulcs nélküli AI közvetlen bejelentkezéssel: GPT, Claude, Gemini, DeepSeek és más modellek. A „Bejelentkezés Puterrel” gomb (itt vagy a Beállításokban) Puter felugró ablakban kér be — a felhasználás a Puter fiókodhoz kötődik.' },
   { k: '☆ Kedvenc', v: 'A megjelölt modellek ⭐ jellel előre sorolódnak, és a „Tartalék (kedvencek)” módban ezek lesznek a tartalékok sorban.' },
   { k: 'Teszt / Kódteszt', v: 'Rövid próbahívás a kiválasztott modellel; az eredmény (✅ sikeres / ❌ sikertelen) a modell-listában látszik.' },
@@ -290,7 +290,7 @@ export default function AiPanel() {
         <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-zinc-800 text-[10.5px] text-zinc-400 flex-wrap">
           <KeyRound className="size-3 text-amber-400" />
           <span>
-            Kulcs nélkül a Pollinations hívásokat a Cloudflare-Turnstile gyakran 403-cal blokkolja. Ingyenes kulcs: auth.pollinations.ai → Beállítások — utána a ⟳ több modellt hoz le.
+            Kulcs nélkül a Pollinations szöveg/kódgenerálás nem működik (401) — a modellista ilyenkor csak előnézet. Ingyenes kulcs: auth.pollinations.ai → Beállítások, utána ⟳ frissítés. A képgenerálás kulcs nélkül is megy.
           </span>
         </div>
       )}

@@ -84,16 +84,53 @@ export function netHelp(url: string, e: unknown): string {
   return `Nem sikerült elérni: ${host} (${msg}). Ha a böngésző konzolban CORS-hiba látszik, az a szolgáltató oldalvédelme — próbálj kulcsos szolgáltatót (pl. OpenRouter, Mistral, Groq) vagy helyi modellt.`;
 }
 
-// Pollinations-specifikus magyarázat: kulcs nélkül a Cloudflare Turnstile
-// gyakran 403-cal blokkolja a hívást — az ingyenes kulccsal ez megbízhatóan megy.
-function pollinationsHelp(status: number, txt: string): string {
+// Pollinations-specifikus magyarázat (2026-12-15 élő ellenőrzés alapján):
+// a gen.pollinations.ai/v1 chat kulcs nélkül 401-et ad, a régi névtelen
+// modell 400-at (hibás alias), az elavult modellnevek 404-et.
+export function pollinationsHelp(status: number, txt: string): string {
+  if (status === 401) {
+    return 'A Pollinations szöveg/kódgeneráláshoz API-kulcsot kér (HTTP 401). Ingyenes kulcs: auth.pollinations.ai — másold be a Beállításokba, majd a ⟳ gombbal frissítsd a modelllistát. (A képgenerálás kulcs nélkül is működik.)';
+  }
   if (status === 403 && /turnstile/i.test(txt)) {
     return 'A Pollinations kulcs nélkül most Cloudflare-Turnstile ellenőrzést kíván (HTTP 403). Adj meg egy ingyenes API-kulcsot a Beállításokban (auth.pollinations.ai) — a kulccsal a hívások és a modelllista megbízhatóan működnek, vagy válts másik szolgáltatóra.';
   }
   if (status === 402 || status === 429) {
     return 'A Pollinations kvótája elfogyott ennél a modellnél (HTTP ' + status + '). Válts modellt/szolgáltatót, vagy adj meg ingyenes API-kulcsot a Beállításokban (auth.pollinations.ai).';
   }
+  if (status === 400 || status === 404) {
+    return 'A Pollinations nem ismeri ezt a modellt (HTTP ' + status + ') — valószínűleg elavult a modellista. Frissítsd a ⟳ gombbal (kulcs megadása után), vagy válassz másik modellt. Részlet: ' + txt.slice(0, 160);
+  }
   return 'HTTP ' + status + ': ' + txt.slice(0, 200);
+}
+
+/** Pollinations /v1/models válasz szűrése a chatban használható modellekre.
+ *  A nyers lista (2026-12-15: 198 tétel) kép-, hang-, embedding- és
+ *  közösségi modelleket is tartalmaz — ezek a kódgeneráló listában csak
+ *  félrevezetnének. Marad: nem-közösségi szövegmodell, nem „down"
+ *  állapotú, hang-/őrző-/zenei modell nélkül. Címke: title, ha van. */
+export function parsePollinationsModels(d: unknown): [string, string][] {
+  const data = (d as { data?: unknown[] })?.data;
+  if (!Array.isArray(data)) return [];
+  const out: [string, string][] = [];
+  const seen = new Set<string>();
+  for (const m of data) {
+    const o = m as {
+      id?: string;
+      title?: string;
+      category?: string;
+      community?: boolean;
+      health?: { status?: string };
+    };
+    const id = o?.id;
+    if (!id || seen.has(id)) continue;
+    if (o.category !== 'text') continue;
+    if (o.community || id.startsWith('community/')) continue;
+    if (o.health?.status === 'down') continue;
+    if (/audio|midijourney|qwen3guard/i.test(id)) continue;
+    seen.add(id);
+    out.push([id, o.title ? o.title + ' (Pollinations)' : id]);
+  }
+  return out;
 }
 
 export async function loadScript(src: string): Promise<void> {
@@ -300,10 +337,9 @@ export async function callProviderDetailed(
       headers['X-Title'] = 'Kodstudio';
     }
     body = { model, messages: msgs, temperature: 0.7, max_tokens: maxTokensFor(pid) };
-    if (pid === 'pollinations') {
-      // referrer: a Pollinations névtelen szintjén jobb limiteket ad
-      (body as Record<string, unknown>).referrer = 'ai-coder-studio';
-    }
+    // Pollinations: a gen.pollinations.ai/v1 szabványos OpenAI-kompatibilis
+    // payloadot vár — a régi névtelen szint „referrer" mezőjét már nem
+    // küldjük, mert az ismeretlen mező hibát okozhat.
     // Streaming (SSE) az OpenAI-kompatibilis ágon, ha a hívó kér riszket.
     // A Google-ág fent, a Puter-ág szintén nem támogatja — ott teljes válasz jön.
     if (onDelta) (body as Record<string, unknown>).stream = true;
@@ -434,10 +470,10 @@ export async function fetchModels(pid: string): Promise<[string, string][]> {
     if ((P.key || P.optKey) && key) headers.Authorization = 'Bearer ' + key;
     if (pid === 'openrouter') headers['X-Title'] = 'Kodstudio';
     urlsToTry.push(url);
-    // Pollinations: az OpenAI-kompatibilis lista mellett a sima /models is megpróbálható
-    if (pid === 'pollinations' && url !== 'https://text.pollinations.ai/models') {
-      urlsToTry.push('https://text.pollinations.ai/models');
-    }
+    // Pollinations: szándékosan nincs tartalék a régi
+    // text.pollinations.ai/models listára — az a névtelen szint egyetlen
+    // (2026-12-15-én hibás) modelljét adná vissza, ami a gen útvonalon
+    // nem használható, csak félrevezetne.
   }
 
   let r: Response | null = null;
@@ -474,7 +510,9 @@ export async function fetchModels(pid: string): Promise<[string, string][]> {
   };
   const flat = Array.isArray(d) ? (d as { name?: string; id?: string; description?: string }[]) : g.data || [];
   const list: [string, string][] =
-    pid === 'google'
+    pid === 'pollinations'
+      ? parsePollinationsModels(d)
+      : pid === 'google'
       ? (g.models || [])
           .filter((m) => m.name && String(m.name).includes('generateContent'))
           .map((m) => [String(m.name).replace('models/', ''), m.displayName || String(m.name)])

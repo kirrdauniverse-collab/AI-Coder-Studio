@@ -129,24 +129,34 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['mistral-large-latest', 'Mistral Large (Puter)', 'text'],
     ['meta-llama/Llama-3.3-70B-Instruct', 'Llama 3.3 70B (Puter)', 'text'],
   ] },
+  // 2026-12-15 élő ellenőrzés: a régi text.pollinations.ai névtelen
+  // listáján már csak az openai-fast szerepelt, és az is 400-at adott
+  // (érvénytelen aliasra routolt); a régi beépített modellek 404-et adtak.
+  // A valós szövegmodellek a gen.pollinations.ai/v1 útvonalon élnek
+  // (198 modell, ebből 38 nem-közösségi szövegmodell), de a chat-hívás
+  // kulcs nélkül 401-et ad — ingyenes kulcs kell hozzá. A képgenerálás
+  // külön végponton továbbra is megy kulcs nélkül (media.ts).
   pollinations: {
-    name: 'Pollinations (ingyenes; kulccsal több modell)',
-    base: 'https://text.pollinations.ai/openai',
+    name: 'Pollinations (szöveghez ingyenes kulcs kell)',
+    base: 'https://gen.pollinations.ai/v1',
     key: false,
     optKey: true,
     maxTokens: 4096,
-    keyHelp: 'Ingyenes token: auth.pollinations.ai — kulcs nélkül a Cloudflare-Turnstile gyakran 403-cal blokkolja a hívásokat; kulccsal megbízható, és több modell érhető el.',
+    keyHelp: 'Ingyenes kulcs: auth.pollinations.ai → másold be ide, majd a ⟳ gombbal frissítsd a modelllistát. Kulcs nélkül a szöveg/kódgenerálás nem működik (a szolgáltató 401-et ad; a névtelen szint egyetlen modellje 2026-12-15-én hibás volt). A képgenerálás kulcs nélkül is megy.',
     dyn: true,
     models: [
-      ['openai-fast', 'GPT-OSS 20B (gyors, ingyenes)', 'text'],
-      ['openai', 'GPT-4o-mini (Pollinations)', 'text'],
-      ['openai-large', 'GPT-4o (Pollinations)', 'text'],
-      ['openai-reasoning', 'o3-mini gondolkodó (Pollinations)', 'text'],
-      ['qwen-coder', 'Qwen 2.5 Coder 32B (Pollinations)', 'code'],
-      ['llama', 'Llama 3.3 70B (Pollinations)', 'text'],
-      ['mistral', 'Mistral Small (Pollinations)', 'text'],
-      ['deepseek-reasoning', 'DeepSeek R1 (Pollinations)', 'text'],
-      ['phi', 'Phi-4 (Pollinations)', 'text'],
+      ['openai/gpt-5.4-nano', 'GPT-5.4 Nano (Pollinations)', 'text'],
+      ['openai/gpt-5.3-codex', 'GPT-5.3 Codex (Pollinations)', 'code'],
+      ['deepseek/deepseek-v4.1-flash-1017', 'DeepSeek V4.1 Flash (Pollinations)', 'code'],
+      ['openai/gpt-5.4-mini', 'GPT-5.4 Mini (Pollinations)', 'text'],
+      ['openai/gpt-5.5', 'GPT-5.5 (Pollinations)', 'text'],
+      ['openai/gpt-6-luna', 'GPT-6 Luna (Pollinations)', 'text'],
+      ['moonshotai/kimi-k3', 'Kimi K3 (Pollinations)', 'text'],
+      ['z-ai/glm-5.3', 'GLM-5.3 (Pollinations)', 'code'],
+      ['mistralai/mistral-large-4', 'Mistral Large 4 (Pollinations)', 'text'],
+      ['meta/llama-3.3-70b-instruct', 'Llama 3.3 70B (Pollinations)', 'text'],
+      ['x-ai/grok-4.6', 'Grok 4.6 (Pollinations)', 'text'],
+      ['minimax/minimax-m3', 'MiniMax M3 (Pollinations)', 'text'],
     ],
   },
   local: { name: 'Helyi modell (Ollama / LM Studio / GPT4All)', key: false, maxTokens: 8192, dyn: true, models: [] },
