@@ -11,7 +11,7 @@ import { useStudio } from '@/lib/studio/store';
 import type { ChatAttachmentInput } from '@/lib/studio/store';
 import { GENRES, GENRE_LABELS, PROVIDERS } from '@/lib/studio/constants';
 import { testModelDetailed, puterSignIn, puterSignOut, puterUser } from '@/lib/studio/ai';
-import { CATEGORY_LABELS_HU, CATEGORY_TEST_LABELS_HU, classifyModel, type ModelCategory } from '@/lib/studio/model-select';
+import { CATEGORY_LABELS_HU, CATEGORY_TEST_LABELS_HU, classifyModel, filterModels, type ModelCategory } from '@/lib/studio/model-select';
 import { loadKeys } from '@/lib/studio/storage';
 import { extractCode } from '@/lib/studio/preview';
 import { Button } from '@/components/ui/button';
@@ -86,6 +86,8 @@ export default function AiPanel() {
   const [assetPick, setAssetPick] = useState(false);
   const [puterName, setPuterName] = useState('');
   const [puterBusy, setPuterBusy] = useState(false);
+  const [modelQuery, setModelQuery] = useState('');
+  const [modelCatFilter, setModelCatFilter] = useState<ModelCategory | 'all'>('all');
   const chatEndRef = useRef<HTMLDivElement>(null);
   const fileInRef = useRef<HTMLInputElement>(null);
 
@@ -196,6 +198,8 @@ export default function AiPanel() {
   modelList.sort((a, b) => (infoOf(pid, b[0]).fav ? 1 : 0) - (infoOf(pid, a[0]).fav ? 1 : 0));
   const modelCategory: ModelCategory =
     modelList.find(([id]) => id === model)?.[2] || classifyModel(model);
+  // Modellkereső + kategóriaszűrő (a kiválasztott modell mindig látszik)
+  const visibleModels = filterModels(modelList, modelQuery, modelCatFilter, model);
 
   // Sikertelen válasz jelzése: ha az utolsó üzenet hibaüzenet (⚠️), ajánljuk
   // az Ismétlés gombot — így egy meghiúsult AI-válasz nem kell kihagyni.
@@ -237,8 +241,8 @@ export default function AiPanel() {
             <SelectValue placeholder="(nincs modell)" />
           </SelectTrigger>
           <SelectContent>
-            {modelList.length === 0 && <div className="px-3 py-2 text-[11px] text-zinc-500">Nincs modell — frissítsd a listát, vagy adj meg egyéni azonosítót.</div>}
-            {modelList.map(([id, name, task]) => {
+            {visibleModels.length === 0 && <div className="px-3 py-2 text-[11px] text-zinc-500">Nincs találat — töröld a keresést/szűrőt, frissítsd a listát, vagy adj meg egyéni azonosítót.</div>}
+            {visibleModels.map(([id, name, task]) => {
               const info = infoOf(pid, id);
               const marks = (info.test ? (info.test.ok ? ' ✅' : ' ❌') : '') + (info.note ? ' 📝' : '');
               return (
@@ -270,6 +274,34 @@ export default function AiPanel() {
         >
           {infoOf(pid, model).fav ? <Star className="size-4 fill-amber-400 text-amber-400" /> : <Star className="size-4" />}
         </Button>
+      </div>
+
+      {/* Modellkereső + kategóriaszűrő */}
+      <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-zinc-800">
+        <input
+          value={modelQuery}
+          onChange={(e) => setModelQuery(e.target.value)}
+          placeholder="Modell keresése név vagy azonosító alapján…"
+          title="Szűri a fenti modelllistát; a kiválasztott modell keresés közben is látszik"
+          className="h-7 flex-1 min-w-0 text-[11px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200"
+          aria-label="Modell keresése"
+        />
+        <Select value={modelCatFilter} onValueChange={(v) => setModelCatFilter(v as ModelCategory | 'all')} aria-label="Kategóriaszűrő">
+          <SelectTrigger className="h-7 text-[11px] w-[130px] bg-zinc-900 border-zinc-700" title="Csak egy kategória modelljei látszódjanak">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all" className="text-[11px]">Minden kategória</SelectItem>
+            {(Object.keys(CATEGORY_LABELS_HU) as ModelCategory[]).map((c) => (
+              <SelectItem key={c} value={c} className="text-[11px]">
+                {CATEGORY_LABELS_HU[c]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="text-[10px] text-zinc-500 whitespace-nowrap" title="Látható / összes modell ennél a szolgáltatónál">
+          {visibleModels.length}/{modelList.length}
+        </span>
       </div>
 
       {/* Szolgáltató-függő státuszsor: Puter bejelentkezés / Pollinations kulcs-tipp */}
