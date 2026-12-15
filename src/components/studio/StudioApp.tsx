@@ -123,10 +123,7 @@ export default function StudioApp() {
               title="EXE telepítő-készlet: kicsomagolva a build.bat elkészíti a Windows telepítőt (Node.js kell egy alkalommal)"
               onClick={() => {
                 exportExeKit(project);
-                toast.success('EXE telepítő-készlet letöltve — a ZIP-ben futtasd a build.bat-ot', {
-                  description: 'A böngésző nem tud közvetlenül .exe-t fordítani: a készletben egy parancsos build van (npm run dist), a kész installer a dist mappában jelenik meg. A ZIP-ben az app már most is fut (index.html).',
-                  duration: 9000,
-                });
+                toast.success('EXE-készlet letöltve — futtasd a build.bat-ot', { duration: 6000 });
               }}
             >
               <PackageOpen className="size-3.5" /><span className="hidden sm:inline ml-1">EXE</span>
@@ -192,7 +189,7 @@ export default function StudioApp() {
               {centerMode === 'projects' && <ProjectsView />}
               {centerMode === 'studio' && (
                 <div className="flex-1 min-h-0 flex items-center justify-center text-zinc-600 text-sm">
-                  A Studio eszközök bal oldalon, az AI jobb oldalon érhető el.
+                  ← Studio · AI →
                 </div>
               )}
               {centerMode === 'code' && (
@@ -352,10 +349,7 @@ export default function StudioApp() {
             <DialogTitle className="text-zinc-100 flex items-center gap-2">
               <Bug className="size-4 text-amber-400" /> Iteratív hibajavítás
             </DialogTitle>
-            <DialogDescription className="text-zinc-400 text-[12px]">
-              Illeszd be a hibaüzenetet (vagy hagyd az előnézet konzoljából előtöltöttet), és az AI megjavítja a kódot.
-              Ezt ismételheted, amíg minden hiba el nem tűnik — „futtattam, javítgass” munkamód.
-            </DialogDescription>
+            <DialogDescription className="text-zinc-400 text-[12px]">Illeszd be a hibát, az AI javítja.</DialogDescription>
           </DialogHeader>
           <Textarea
             value={errText}
@@ -378,7 +372,7 @@ export default function StudioApp() {
                 setErrText('');
               }}
             >
-              Javítás elküldése az AI-nak
+              Javítás
             </Button>
           </div>
         </DialogContent>

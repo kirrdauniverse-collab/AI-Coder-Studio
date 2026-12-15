@@ -15,7 +15,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
 import {
   FilePlus2,
   Trash2,
@@ -81,14 +80,7 @@ export default function ProjectsView() {
 
   return (
     <div className="flex-1 overflow-y-auto p-4 md:p-6">
-      <h2 className="text-lg font-semibold mb-1 text-zinc-100">Projektek</h2>
-      <p className="text-sm text-zinc-400 mb-1">
-        Alkalmazások készítése kódolási tudás nélkül — az AI írja a kódot, te csak leírod, mit szeretnél.
-      </p>
-      <p className="text-[12px] text-zinc-500 mb-4">
-        Több projektet is kezelhetsz párhuzamosan: mindenki ugyanolyan kiscsempén látszik — kattints rá, és a projekt
-        betöltődik; a csempéről ZIP/EXE is letölthető, átnevezhető és törölhető.
-      </p>
+      <h2 className="text-lg font-semibold mb-4 text-zinc-100">Projektek</h2>
 
       <Card className="mb-6 border-zinc-800 bg-zinc-900/60">
         <CardContent className="p-4 flex flex-col md:flex-row gap-3 md:items-center">
@@ -126,9 +118,6 @@ export default function ProjectsView() {
           <h3 className="text-[15px] font-semibold text-zinc-100 flex items-center gap-1.5">
             <FolderOpen className="size-4 text-emerald-400" /> Saját projektek ({projects.length})
           </h3>
-          <Badge variant="secondary" className="bg-zinc-800 text-zinc-300">
-            kattints a csempére — betöltődik a stúdióba
-          </Badge>
           <div className="flex-1" />
           <input
             ref={zipInputRef}
@@ -299,9 +288,8 @@ export default function ProjectsView() {
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-2 flex-wrap">
           <h3 className="text-[15px] font-semibold text-zinc-100 flex items-center gap-1.5">
-            <Gamepad2 className="size-4 text-emerald-400" /> Előre elkészített sablonok ({GAME_TEMPLATES.length})
+            <Gamepad2 className="size-4 text-emerald-400" /> Sablonok ({GAME_TEMPLATES.length})
           </h3>
-          <Badge variant="secondary" className="bg-zinc-800 text-zinc-300">egy kattintás — azonnal futtatható</Badge>
           <div className="flex-1" />
           <div className="relative">
             <Search className="size-3.5 absolute left-2 top-2.5 text-zinc-500" />
@@ -351,13 +339,12 @@ export default function ProjectsView() {
                   </span>
                 </div>
                 <div className="text-[10.5px] text-zinc-500 leading-snug line-clamp-2">{t.desc}</div>
-                <div className="text-[9.5px] text-emerald-500/80 mt-1 font-semibold">+ Új projekt ebből →</div>
               </button>
             );
           })}
           {tHit.length === 0 && (
             <div className="col-span-full text-[11.5px] text-zinc-500 border border-dashed border-zinc-800 rounded-lg p-4 text-center">
-              Nincs ilyen nevű sablon — próbáld másképp, vagy hozz létre üres projektet fent.
+              Nincs találat.
             </div>
           )}
         </div>
@@ -372,10 +359,6 @@ export default function ProjectsView() {
               Előzmények{histProject ? ': ' + histProject.name : ''}
             </DialogTitle>
           </DialogHeader>
-          <div className="text-[11.5px] text-zinc-400 mb-2">
-            Minden AI-beillesztés előtt automatikusan pillanatkép készül (max 10). Visszaállítás előtt a mostani
-            állapot is mentődik — a visszaállítás visszavonható.
-          </div>
           <Button
             size="sm"
             variant="outline"
@@ -391,7 +374,7 @@ export default function ProjectsView() {
           <div className="max-h-72 overflow-y-auto flex flex-col gap-1.5">
             {histProject && (histProject.snapshots || []).length === 0 && (
               <div className="text-[11.5px] text-zinc-500 border border-dashed border-zinc-800 rounded-lg p-3 text-center">
-                Még nincs pillanatkép — készül egyet automatikusan minden AI-kód beillesztése előtt.
+                Nincs pillanatkép.
               </div>
             )}
             {histProject &&
@@ -432,11 +415,6 @@ export default function ProjectsView() {
           </div>
         </DialogContent>
       </Dialog>
-
-      <p className="text-xs text-zinc-600 mt-6">
-        Üres projekthez a fenti név + nyelv mező indít (a sablonok a listából kattinthatók); a Studio panelen komponensek,
-        jelenetek, Workflow-lépéssor és GitHub-szinkron is elérhető.
-      </p>
     </div>
   );
 }
