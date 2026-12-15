@@ -14,11 +14,36 @@ Studio → ⚡ Workflow fül → 🎯 Minőségi mérce:
 2. Indítás a szokott módon, a saját modelljeiddel. A grafikai lépés
    sprite-sheeteket generál egyszínű háttérrel; a stúdió átlátszóvá teszi
    őket, palettát és animációs metaadatot rögzít.
-3. A kódlépés után automatikus ellenőrzés fut (szintaxis, hiányzó
+3. A kódlépés eredménye pillanatképpel automatikusan a projektbe kerül
+   (csonkolt kód nem), így az előnézet és a kritikus lépés a generált
+   játékot látja. Utána automatikus ellenőrzés fut (szintaxis, hiányzó
    asszet-hivatkozás, konzolhiba), és képernyőkép készül az előnézetből.
    A kritikus lépés látó modell esetén megkapja a képernyőképet.
-4. **Füstellenőrzés** gomb: automatikus jelzések a kód alapján. Ez füstjel,
-   nem bizonyíték — a kézi elfogadási tételeket játék közben kell megítélni.
+4. **Füstellenőrzés** gomb: smoke-validáció és pontonkénti elfogadási
+   jelentés bizonyítékkal (✅ auto átment / ❌ auto bukott / 👁️ kézi).
+   A smoke ellenőrzés: HTML-szerkezet, szkript-szintaxis, játékhurok,
+   bemenet, gravitáció+ütközés, kamera, pályaadat mérete (csempe),
+   asszet-hivatkozások (hiányzó/fel nem használt), sprite-animáció,
+   hang/zene, győzelem/vereség állapot. Ez statikus füstjel, nem
+   bizonyíték — az ugrásérzetet, a parallax mélységét és a
+   végigjátszhatóságot játék közben kell megítélni.
+
+## Gyakorlati korlátok (2026-12-15 élő Mario-futások)
+
+- A grafikai lépés legfeljebb 8 képet, a hanglépés 8 hangot készít;
+  a kimaradó tételek jelzést kapnak. Részleges képsiker nem állítja meg
+  a workflow-t, a hiány a lépés eredményében látszik.
+- Pollinations képgenerálás kulccsal a gen végponton megy; a klasszikus
+  végpont ingyenes korlátja 1 kép/45 mp, ezért korlát-hibánál a stúdió
+  a szolgáltató jelzése szerint vár és újrapróbál. Egy 8 képes készlet
+  így is percekig tarthat, és egy részük elhasalhat kvóta miatt.
+- Pollinations szövegnél az egyenleg a kimeneti tokenlimit alapján
+  foglalódik: alacsony egyenlegnél a stúdió felezett limittel próbál
+  újra, jegyzettel. A HTTP 200-ban érkező egyenleg-üzenetet hibaként
+  kezeli, nem modellválaszként.
+- A kódlépés tömör, teljes, lezárt kódot kér (kb. 14000 karakter);
+  csonkolásnál egyszer rövidebb kóddal újrapróbál, utána őszinte hibát
+  ad — félbevágott kód nem lesz „kész” lépés.
 
 ## Elfogadási lista (lényeg)
 

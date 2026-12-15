@@ -224,11 +224,24 @@ export function benchmarkById(id: BenchmarkId): BenchmarkDef {
 /* Validálás — füstteszt, nem bizonyíték                               */
 /* ------------------------------------------------------------------ */
 
+export interface BenchmarkAssetInfo {
+  name: string;
+  role?: string;
+  type?: string;
+  animation?: { cols: number; rows: number; frames: number; fps: number } | null;
+  transparent?: boolean;
+}
+
 export interface BenchmarkOutputInput {
   planText?: string;
   code: string;
   assetNames: string[];
   manifestRoles?: string[];
+  /** Részletes asszetadatok a smoke-validációhoz (szerep, animáció). */
+  assets?: BenchmarkAssetInfo[];
+  /** Futási konzolhibák az ellenőrző hurokból, ha vannak — ekkor a
+   *  „nincs konzolhiba” elfogadási pont automatikusan eldönthető. */
+  runtimeErrors?: string[];
 }
 
 export interface BenchmarkValidation {
@@ -344,6 +357,310 @@ export function validateBenchmarkOutput(def: BenchmarkDef, input: BenchmarkOutpu
   warnings.push(`Kézzel ellenőrizendő elfogadási pontok: ${manual} db (lásd a benchmark elfogadási listáját).`);
 
   return { passed, failed, warnings };
+}
+
+/* ------------------------------------------------------------------ */
+/* Smoke-validáció — futtathatóság és szerkezet, bizonyítékkal         */
+/*                                                                     */
+/* A funkció-regexeknél mélyebb, de továbbra is statikus ellenőrzés:   */
+/* HTML-szerkezet, beágyazott szkriptek szintaxisa (parse, futtatás     */
+/* nélkül), játékhurok, bemenetkezelés, fizika/ütközés, kamera,         */
+/* pályaadat mérete, asszet-hivatkozások használata, sprite-animáció,  */
+/* hang/zene. Ez sem bizonyítja, hogy a játék JÓ — azt a kézi           */
+/* elfogadási lista és a játék közbeni próba dönti el. Azt viszont     */
+/* kiszűri, ha a „játék” csak álló kép, szintaxishibás, vagy a          */
+/* generált asszetek be sem épültek.                                   */
+/* ------------------------------------------------------------------ */
+
+export type SmokeStatus = 'pass' | 'fail' | 'warn';
+
+export interface SmokeCheck {
+  id: string;
+  label: string;
+  status: SmokeStatus;
+  evidence: string;
+}
+
+export interface SmokeReport {
+  checks: SmokeCheck[];
+  passed: number;
+  failed: number;
+  warnings: number;
+  /** Pályaadatból mért legnagyobb sorhossz (csempe), ha felismerhető. */
+  levelCols: number;
+  /** Felismert pályák száma (LEVELS/pálya-tömbök), ha van. */
+  levelCount: number;
+}
+
+function inlineScripts(html: string): string[] {
+  const out: string[] = [];
+  const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) if (m[1].trim()) out.push(m[1]);
+  return out;
+}
+
+/** Pályaadat mérése: hosszú, térképkarakterekből álló string-sorok
+ *  (pl. "####....o..E..G####") legnagyobb hossza és a pályatömbök száma. */
+export function measureLevelData(code: string): { cols: number; rows: number; levels: number } {
+  let cols = 0;
+  let rows = 0;
+  for (const m of code.matchAll(/['"`]([#.=oO?!\^EFGSPC~\-_xX0-9 ]{20,})['"`]/g)) {
+    rows++;
+    cols = Math.max(cols, m[1].length);
+  }
+  const levelArrays = (code.match(/\b(?:LEVELS|levels|PALYAK|palyak|MAPS|maps)\b/g) || []).length;
+  const levelDefs = (code.match(/\b(?:LEVEL|level|PALYA|palya)_\d+\b/g) || []).length;
+  return { cols, rows, levels: Math.max(levelArrays > 0 ? 2 : 0, levelDefs) };
+}
+
+export function smokeValidateBenchmarkGame(def: BenchmarkDef, input: BenchmarkOutputInput): SmokeReport {
+  const code = input.code || '';
+  const checks: SmokeCheck[] = [];
+  const add = (id: string, label: string, ok: boolean | 'warn', evidence: string) =>
+    checks.push({ id, label, status: ok === 'warn' ? 'warn' : ok ? 'pass' : 'fail', evidence });
+
+  const hasCanvas = /<canvas[\s>]/i.test(code);
+  add(
+    'html-structure',
+    'HTML-szerkezet (html + canvas + záró tag)',
+    /<html[\s>]/i.test(code) && /<\/html>/i.test(code) && hasCanvas,
+    `html: ${/<html[\s>]/i.test(code) ? 'van' : 'nincs'}, canvas: ${hasCanvas ? 'van' : 'nincs'}, záró </html>: ${/<\/html>/i.test(code) ? 'van' : 'nincs'}`
+  );
+
+  const scripts = inlineScripts(code);
+  let syntaxError = '';
+  for (const s of scripts) {
+    try {
+      new Function(s);
+    } catch (e) {
+      syntaxError = e instanceof Error ? e.message : String(e);
+      break;
+    }
+  }
+  add(
+    'script-syntax',
+    'Beágyazott szkriptek szintaxisa',
+    scripts.length > 0 && !syntaxError,
+    scripts.length === 0 ? 'nincs beágyazott szkript' : syntaxError ? 'szintaxishiba: ' + syntaxError : `${scripts.length} szkript parse-olható`
+  );
+
+  add(
+    'game-loop',
+    'Játékhurok (requestAnimationFrame / időzítő)',
+    /requestAnimationFrame|setInterval/.test(code),
+    /requestAnimationFrame/.test(code) ? 'requestAnimationFrame szerepel' : /setInterval/.test(code) ? 'setInterval szerepel' : 'nincs játékhurok — álló kép gyanúja'
+  );
+
+  add(
+    'input',
+    'Bemenetkezelés (billentyű/érintés)',
+    /keydown|keyup|keys\s*\[|addEventListener\(\s*['"](?:key|touch|pointer|mouse)/.test(code),
+    /keydown/.test(code) ? 'keydown-kezelés szerepel' : 'nem látszik billentyű/érintés kezelés'
+  );
+
+  if (def.id === 'mario-platformer') {
+    add(
+      'gravity-collision',
+      'Gravitáció + ütközés',
+      /gravit|vy\s*\+=|velocityY/i.test(code) && /collis|ütköz|utkoz|solid|tileAt|isSolid|ground/i.test(code),
+      `gravitáció: ${/gravit|vy\s*\+=/i.test(code) ? 'van' : 'nem látszik'}, ütközés: ${/collis|ütköz|solid|tileAt/i.test(code) ? 'van' : 'nem látszik'}`
+    );
+    add(
+      'camera',
+      'Kamera-követés / görgetés',
+      /camera|camX|scrollX|kamera/i.test(code),
+      /camera|camX|scrollX|kamera/i.test(code) ? 'kamera/scroll szerepel' : 'nincs kamera — egyképernyős pálya gyanúja'
+    );
+  } else {
+    add(
+      'render-3d',
+      '3D/raycasting renderelés',
+      /raycast|ray|wall|fal/i.test(code) && /texture|textúr|drawImage/i.test(code),
+      `ray/fal: ${/raycast|wall/i.test(code) ? 'van' : 'nem látszik'}, textúra: ${/texture|textúr|drawImage/i.test(code) ? 'van' : 'nem látszik'}`
+    );
+    add(
+      'pointer-lock',
+      'Egérnézet (pointer lock / mousemove)',
+      /pointerlock|requestPointerLock|mousemove/i.test(code),
+      /pointerlock|requestPointerLock/i.test(code) ? 'pointer lock szerepel' : 'nem látszik egérnézet'
+    );
+  }
+
+  const level = measureLevelData(code);
+  add(
+    'level-data',
+    'Pályaadat (térképsorok)',
+    level.rows >= 5 ? true : level.rows > 0 ? 'warn' : false,
+    level.rows > 0
+      ? `${level.rows} térképsor, legnagyobb szélesség ${level.cols} csempe${level.levels ? `, pályajelzés: ${level.levels}` : ''}`
+      : 'nem ismerhető fel string-térképes pályaadat (lehet kódból épített pálya is — kézzel ellenőrizendő)'
+  );
+
+  const refs = extractAssetRefs(code);
+  const known = new Set(input.assetNames.map((n) => n.split('/').pop() || n));
+  const missing = refs.filter((r) => !known.has(r));
+  const unused = [...known].filter((n) => !refs.includes(n));
+  add(
+    'asset-refs',
+    'Asszet-hivatkozások (hiányzó / fel nem használt)',
+    missing.length > 0 ? false : unused.length > 0 ? 'warn' : refs.length > 0,
+    `hivatkozás: ${refs.length}, hiányzó: ${missing.join(', ') || 'nincs'}, fel nem használt asszet: ${unused.join(', ') || 'nincs'}`
+  );
+  if (/assets\/['"`]\s*\+|assets\/\$\{/.test(code)) {
+    add('asset-refs-dynamic', 'Dinamikus asszet-hivatkozás', 'warn', 'a kód futásidőben állít össze asszetnevet — a hiányzó fájl statikusan nem szűrhető ki');
+  }
+
+  const animatedAssets = (input.assets || []).filter((a) => a.animation && a.animation.frames > 1);
+  const frameLogic = /frame|képkocka|kepkocka|spriteSheet|drawImage\([^)]*,[^)]*,[^)]*,[^)]*,/.test(code);
+  add(
+    'sprite-animation',
+    'Sprite-animáció (metaadat vagy képkocka-logika)',
+    animatedAssets.length > 0 || frameLogic,
+    animatedAssets.length
+      ? `${animatedAssets.length} animált asszet (${animatedAssets.map((a) => a.name).join(', ')})`
+      : frameLogic
+        ? 'képkocka-logika szerepel a kódban'
+        : 'sem animációs metaadat, sem képkocka-logika nem látszik'
+  );
+
+  const soundRefs = refs.filter((r) => /\.(wav|mp3|ogg)$/i.test(r));
+  const webAudio = /AudioContext|webkitAudioContext/.test(code);
+  add(
+    'sounds',
+    'Hangok beépítve',
+    soundRefs.length > 0 || webAudio,
+    `hangfájl-hivatkozás: ${soundRefs.length} (${soundRefs.join(', ') || 'nincs'}), WebAudio: ${webAudio ? 'van' : 'nincs'}`
+  );
+  const music = /dallam|music|zene|melody|oscillator/i.test(code) || soundRefs.some((r) => /dallam|music|zene/i.test(r));
+  add(
+    'music',
+    'Háttérzene / dallam',
+    music ? true : 'warn',
+    music ? 'zene/dallam jelzés szerepel' : 'nem látszik háttérzene (procedurális dallam sem)'
+  );
+
+  add(
+    'win-lose',
+    'Győzelem/vereség állapot',
+    /győzelem|gyozelem|win|victory|cél|célba|goal/i.test(code) && /vereség|vereseg|game ?over|lose|halál|halal|élet|elet|lives/i.test(code),
+    `cél/győzelem: ${/győzelem|win|goal|cél/i.test(code) ? 'van' : 'nem látszik'}, vereség/élet: ${/game ?over|lose|élet|lives/i.test(code) ? 'van' : 'nem látszik'}`
+  );
+
+  if (input.runtimeErrors !== undefined) {
+    add(
+      'runtime-errors',
+      'Futási konzolhiba (ellenőrző hurok)',
+      input.runtimeErrors.length === 0,
+      input.runtimeErrors.length === 0 ? 'az ellenőrző hurok nem talált hibát' : input.runtimeErrors.join(' | ')
+    );
+  }
+
+  return {
+    checks,
+    passed: checks.filter((c) => c.status === 'pass').length,
+    failed: checks.filter((c) => c.status === 'fail').length,
+    warnings: checks.filter((c) => c.status === 'warn').length,
+    levelCols: level.cols,
+    levelCount: level.levels,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Elfogadási jelentés — pontonként auto / kézi, bizonyítékkal         */
+/* ------------------------------------------------------------------ */
+
+export interface AcceptanceResult {
+  id: string;
+  label: string;
+  status: 'pass' | 'fail' | 'manual';
+  evidence: string;
+}
+
+/** Az elfogadási lista pontonkénti kiértékelése a smoke-validáció és a
+ *  funkció-füstjelzések alapján. Ahol statikusan nem dönthető el
+ *  (pl. ugrásérzet, parallax mélység), őszintén „kézi” marad. */
+export function acceptanceReport(def: BenchmarkDef, input: BenchmarkOutputInput): AcceptanceResult[] {
+  const code = input.code || '';
+  const v = validateBenchmarkOutput(def, input);
+  const smoke = smokeValidateBenchmarkGame(def, input);
+  const smokeById = new Map(smoke.checks.map((c) => [c.id, c]));
+  const has = (id: string) => v.passed.includes(id);
+  const smokeOk = (id: string) => smokeById.get(id)?.status === 'pass';
+  const ev = (id: string) => smokeById.get(id)?.evidence || '';
+
+  const decide = (item: AcceptanceItem): AcceptanceResult => {
+    const manual = (evidence: string): AcceptanceResult => ({ id: item.id, label: item.label, status: 'manual', evidence });
+    const auto = (ok: boolean, evidence: string): AcceptanceResult => ({
+      id: item.id,
+      label: item.label,
+      status: ok ? 'pass' : 'fail',
+      evidence,
+    });
+    switch (item.id) {
+      case 'tile-level':
+        return auto(has('feature-tile') && smokeOk('level-data'), ev('level-data'));
+      case 'parallax': {
+        const assetParallax = (input.assets || []).some((a) => /parallax|háttér|hatter/i.test((a.role || '') + a.name));
+        return has('feature-parallax') || assetParallax
+          ? manual('parallax jelzés/asszet van, de a rétegek mélysége és mozgása csak játék közben ítélhető meg')
+          : auto(false, 'sem parallax kódjelzés, sem parallax asszet nem látszik');
+      }
+      case 'animated-hero-enemies':
+        return smokeOk('sprite-animation')
+          ? manual(ev('sprite-animation') + ' — a mozgás minősége kézi próba')
+          : auto(false, ev('sprite-animation'));
+      case 'jump-physics': {
+        const coyote = /coyote/i.test(code);
+        const variable = /vy\s*\*=|jumpCut|variable.*jump|változó ugrás/i.test(code);
+        return coyote || variable
+          ? manual(`coyote time: ${coyote ? 'van' : 'nem látszik'}, változó ugrásmagasság: ${variable ? 'van' : 'nem látszik'} — az ugrásérzet kézi próba`)
+          : auto(false, 'sem coyote time, sem változó ugrásmagasság nem látszik a kódban');
+      }
+      case 'coins-blocks':
+        return auto(has('feature-coin') && /block|blokk|\?/.test(code), `érme: ${has('feature-coin') ? 'van' : 'nincs'}, blokk: ${/block|blokk/.test(code) ? 'van' : 'nem látszik'}`);
+      case 'long-or-multi-level':
+        return smoke.levelCols >= 100 || smoke.levelCount >= 2
+          ? auto(true, `pályaszélesség ${smoke.levelCols} csempe, pályajelzés ${smoke.levelCount}`)
+          : smoke.levelCols > 0
+            ? auto(false, `csak ${smoke.levelCols} csempe széles pálya ismerhető fel — Mario-mércéhez rövid`)
+            : manual('pályaméret statikusan nem mérhető (kódból épített pálya lehet)');
+      case 'sounds-music':
+        return auto(smokeOk('sounds') && smokeById.get('music')?.status !== 'fail', ev('sounds') + '; ' + ev('music'));
+      case 'goal':
+        return /goal|cél|zászló|zaszló|kapu|kijárat|kijarat|finish/i.test(code)
+          ? manual('céljelzés van a kódban, elérhetősége csak végigjátszással bizonyítható')
+          : auto(false, 'céljelzés nem látszik a kódban');
+      case 'textured-walls-floor': {
+        const texAssets = (input.assets || []).filter((a) => /textúr|texture|fal|padló|padlo/i.test((a.role || '') + a.name));
+        return texAssets.length >= 2
+          ? manual(`${texAssets.length} textúra-asszet van (${texAssets.map((a) => a.name).join(', ')}) — a látvány kézi próba`)
+          : auto(false, 'kevés textúra-asszet látszik');
+      }
+      case 'doors':
+        return has('feature-door') ? manual('ajtójelzés van, működése kézi próba') : auto(false, 'ajtójelzés nincs');
+      case 'animated-enemies':
+        return smokeOk('sprite-animation') ? manual(ev('sprite-animation')) : auto(false, ev('sprite-animation'));
+      case 'weapon-recoil':
+        return has('feature-weapon') ? manual('fegyver/recoil jelzés van, érzete kézi próba') : auto(false, 'fegyverjelzés nincs');
+      case 'hud-health-ammo':
+        return auto(has('feature-hud') && has('feature-health') && has('feature-ammo'), 'HUD/élet/lőszer kódjelzések alapján');
+      case 'sounds':
+        return auto(smokeOk('sounds'), ev('sounds'));
+      case 'completable-level':
+        return manual('végigjátszhatóság csak játék közben bizonyítható');
+      case 'no-missing-assets':
+        return auto(has('no-missing-assets'), ev('asset-refs'));
+      case 'no-console-errors':
+        return input.runtimeErrors !== undefined
+          ? auto(input.runtimeErrors.length === 0, ev('runtime-errors'))
+          : manual('futási ellenőrzés eredménye nincs csatolva (böngészős ellenőrző hurok adja)');
+      default:
+        return manual('kézi ellenőrzés');
+    }
+  };
+
+  return def.acceptance.map(decide);
 }
 
 /* ------------------------------------------------------------------ */

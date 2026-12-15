@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { useStudio } from '@/lib/studio/store';
 import { PIPELINES, PROVIDERS } from '@/lib/studio/constants';
 import { extractCode } from '@/lib/studio/preview';
-import { BENCHMARKS, validateBenchmarkOutput, type BenchmarkId } from '@/lib/studio/benchmarks';
+import { BENCHMARKS, acceptanceReport, smokeValidateBenchmarkGame, type BenchmarkId } from '@/lib/studio/benchmarks';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -126,16 +126,31 @@ export default function WorkflowTab() {
                 if (!def) return;
                 const code = project.files.map((f) => f.code).join('\n');
                 const planText = steps.map((x) => x.result).join('\n');
-                const v = validateBenchmarkOutput(def, {
+                const codeStep = steps.find((x) => x.kind === 'code' && x.check);
+                const input = {
                   planText,
                   code,
                   assetNames: project.assets.map((a) => a.name),
                   manifestRoles: project.assets.map((a) => a.role || ''),
-                });
+                  assets: project.assets.map((a) => ({
+                    name: a.name,
+                    role: a.role,
+                    type: a.type,
+                    animation: a.animation || null,
+                    transparent: a.transparent,
+                  })),
+                  runtimeErrors: codeStep?.check?.errors,
+                };
+                const report = acceptanceReport(def, input);
+                const smoke = smokeValidateBenchmarkGame(def, input);
                 setBenchResult([
-                  ...v.passed.map((x) => '✅ ' + x),
-                  ...v.failed.map((x) => '❌ ' + x),
-                  ...v.warnings.map((x) => '⚠️ ' + x),
+                  `Smoke: ✅ ${smoke.passed} · ❌ ${smoke.failed} · ⚠️ ${smoke.warnings} (statikus jelzés, nem bizonyíték)`,
+                  ...report.map(
+                    (r) => `${r.status === 'pass' ? '✅' : r.status === 'fail' ? '❌' : '👁️'} ${r.label} — ${r.evidence}`
+                  ),
+                  ...smoke.checks
+                    .filter((c) => c.status !== 'pass')
+                    .map((c) => `${c.status === 'fail' ? '❌' : '⚠️'} ${c.label}: ${c.evidence}`),
                 ]);
               }}
             >
@@ -153,7 +168,7 @@ export default function WorkflowTab() {
         {benchResult.length > 0 && (
           <div className="text-[10.5px] space-y-0.5 border-t border-zinc-800 pt-1.5">
             {benchResult.map((line, i) => (
-              <div key={i} className={line.startsWith('❌') ? 'text-rose-300' : line.startsWith('⚠️') ? 'text-amber-300' : 'text-emerald-300'}>{line}</div>
+              <div key={i} className={line.startsWith('❌') ? 'text-rose-300' : line.startsWith('⚠️') || line.startsWith('👁️') ? 'text-amber-300' : 'text-emerald-300'}>{line}</div>
             ))}
           </div>
         )}
