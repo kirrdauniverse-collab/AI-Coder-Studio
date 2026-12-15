@@ -19,7 +19,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  CircleHelp,
   KeyRound,
   LogIn,
   LogOut,
@@ -33,24 +32,8 @@ import {
   Star,
   Code2,
   FlaskConical,
-  Quote,
   Trash2,
 } from 'lucide-react';
-
-const HELP = [
-  { k: 'Szolgáltató + Modell', v: 'Itt választod ki, melyik AI írja a kódot. A ⟳ gomb lekéri a szolgáltató élő modelllistáját.' },
-  { k: 'Pollinations', v: 'A szöveg/kódgeneráláshoz ingyenes API-kulcs kell (auth.pollinations.ai → Beállítások); kulcs nélkül a szolgáltató 401-et ad, a lista csak előnézet. Kulcs után a ⟳ a valós élő modelllistát hozza le. A képgenerálás kulcs nélkül is megy.' },
-  { k: 'Puter (fiók)', v: 'API-kulcs nélküli AI közvetlen bejelentkezéssel: GPT, Claude, Gemini, DeepSeek és más modellek. A „Bejelentkezés Puterrel” gomb (itt vagy a Beállításokban) Puter felugró ablakban kér be — a felhasználás a Puter fiókodhoz kötődik.' },
-  { k: '☆ Kedvenc', v: 'A megjelölt modellek ⭐ jellel előre sorolódnak, és a „Tartalék (kedvencek)” módban ezek lesznek a tartalékok sorban.' },
-  { k: 'Modellteszt', v: 'Kategória szerinti próbahívás: szöveg/kód modellnél rövid chat, látó modellnél valódi képbemenet, képi modellnél angol képprompttal valódi képgenerálás (csak valódi kép számít sikernek). Az eredmény (✅/❌) a modell-listában látszik.' },
-  { k: 'Modellkategóriák', v: 'A lista minden modellnél jelzi a kategóriát: [szöveg], [kód], [kép] vagy [látás]. A ⟳ élő listát kér le; ha az elbukik, a beépített statikus lista marad érvényben, és a hiba megjelenik.' },
-  { k: 'Egyéni modell-azonosító', v: 'Olyan modell azonosító, ami nem szerepel a listában. A mellette lévő Megjegyzés mező jegyzetet fűz a modellhez (📝).' },
-  { k: 'Tartalék (kedvencek)', v: 'Ha az elsődleges modell hibát dob, a kedvencekkel (⭐) próbálkozik sorban.' },
-  { k: 'Auto-beillesztés', v: 'A válasz utolsó kódblokkja automatikusan a szerkesztőbe kerül (különben a „Kód beillesztése” gombbal teheted meg).' },
-  { k: '✨ Prompt-segéd', v: 'A laza kérésedet részletes, végrehajtható prompttá írja át. A mellette lévő Műfaj választóval játékfejlesztésre hangolható — a műfaj az AI-válaszokat és a Workflow-t is befolyásolja.' },
-  { k: '📎 Csatolás', v: 'Szöveges fájl (kód, JSON stb.) tartalma bekerül az üzenetbe; kép a látó modelleknek küldhető; más típusnál csak a név látszik.' },
-  { k: '⚡ Workflow', v: 'Lépésekre bontott, több modell közötti munkavégzés a Studio panel negyedik fülén.' },
-];
 
 export default function AiPanel() {
   const project = useStudio((s) => s.projects.find((p) => p.id === s.activeId));
@@ -77,7 +60,6 @@ export default function AiPanel() {
   const infoOf = useStudio((s) => s.infoOf);
 
   const [prompt, setPrompt] = useState('');
-  const [helpOpen, setHelpOpen] = useState(false);
   const [phOpen, setPhOpen] = useState(false);
   const [phText, setPhText] = useState('');
   const [phBusy, setPhBusy] = useState(false);
@@ -237,11 +219,11 @@ export default function AiPanel() {
           onValueChange={(v) => setModel(pid, v)}
           aria-label="Modell"
         >
-          <SelectTrigger className="h-7 text-[11px] flex-1 min-w-0 bg-zinc-900 border-zinc-700" title="A modell — a ⭐ kedvencek előre sorolódnak; ✅/❌ a teszteredmény, 📝 a megjegyzés">
+          <SelectTrigger className="h-7 text-[11px] flex-1 min-w-0 bg-zinc-900 border-zinc-700" title="Modell (⭐ kedvenc, ✅/❌ teszt, 📝 jegyzet)">
             <SelectValue placeholder="(nincs modell)" />
           </SelectTrigger>
           <SelectContent>
-            {visibleModels.length === 0 && <div className="px-3 py-2 text-[11px] text-zinc-500">Nincs találat — töröld a keresést/szűrőt, frissítsd a listát, vagy adj meg egyéni azonosítót.</div>}
+            {visibleModels.length === 0 && <div className="px-3 py-2 text-[11px] text-zinc-500">Nincs találat.</div>}
             {visibleModels.map(([id, name, task]) => {
               const info = infoOf(pid, id);
               const marks = (info.test ? (info.test.ok ? ' ✅' : ' ❌') : '') + (info.note ? ' 📝' : '');
@@ -269,7 +251,7 @@ export default function AiPanel() {
           variant="ghost"
           size="icon"
           className="size-7 text-zinc-400 hover:text-amber-300"
-          title="Kedvenc be/ki: a kedvencek előre sorolódnak, és a Tartalék mód ezekkel próbálkozik, ha a fő modell hibázik"
+          title="Kedvenc be/ki"
           onClick={() => toggleFav(pid, model)}
         >
           {infoOf(pid, model).fav ? <Star className="size-4 fill-amber-400 text-amber-400" /> : <Star className="size-4" />}
@@ -281,8 +263,8 @@ export default function AiPanel() {
         <input
           value={modelQuery}
           onChange={(e) => setModelQuery(e.target.value)}
-          placeholder="Modell keresése név vagy azonosító alapján…"
-          title="Szűri a fenti modelllistát; a kiválasztott modell keresés közben is látszik"
+          placeholder="Modell keresése…"
+          title="Modellkereső"
           className="h-7 flex-1 min-w-0 text-[11px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200"
           aria-label="Modell keresése"
         />
@@ -310,7 +292,7 @@ export default function AiPanel() {
           {puterName ? (
             <span className="text-emerald-400">● Puter fiók: {puterName}</span>
           ) : (
-            <span className="text-zinc-400">A Puter használatához jelentkezz be a fiókoddal — API-kulcs nem kell:</span>
+            <span className="text-zinc-400">Puter: nincs bejelentkezve</span>
           )}
           <div className="flex-1" />
           {puterName ? (
@@ -328,7 +310,7 @@ export default function AiPanel() {
         <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-zinc-800 text-[10.5px] text-zinc-400 flex-wrap">
           <KeyRound className="size-3 text-amber-400" />
           <span>
-            Kulcs nélkül a Pollinations szöveg/kódgenerálás nem működik (401) — a modellista ilyenkor csak előnézet. Ingyenes kulcs: auth.pollinations.ai → Beállítások, utána ⟳ frissítés. A képgenerálás kulcs nélkül is megy.
+            Pollinations: kulcs kell a szöveghez (auth.pollinations.ai → Beállítások), utána ⟳. Kép kulcs nélkül is megy.
           </span>
         </div>
       )}
@@ -339,7 +321,7 @@ export default function AiPanel() {
           value={settings.custom[pid] || ''}
           onChange={(e) => setCustomModel(pid, e.target.value.trim())}
           placeholder="Egyéni modell-azonosító (ha nem listás)"
-          title="Egyéni modell-azonosító: itt írhatod be kézzel a modell nevét, ha még nem szerepel a listában"
+          title="Egyéni modell-azonosító"
           className="h-7 flex-1 min-w-0 text-[11px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200"
           aria-label="Egyéni modell-azonosító"
         />
@@ -347,7 +329,7 @@ export default function AiPanel() {
           value={infoOf(pid, model).note}
           onChange={(e) => setNote(pid, model, e.target.value)}
           placeholder="Megjegyzés a modellhez (📝)"
-          title="Megjegyzés: saját jegyzet a modellhez — a listában 📝 jellel látszik"
+          title="Megjegyzés a modellhez"
           className="h-7 flex-1 min-w-0 text-[11px] bg-zinc-900 border border-zinc-700 rounded px-2 text-zinc-200"
           aria-label="Megjegyzés a modellhez"
         />
@@ -387,32 +369,11 @@ export default function AiPanel() {
         )}
       </div>
 
-      {/* Súgó blokk */}
-      <div className="px-2 py-1.5 border-b border-zinc-800 flex items-center">
-        <button
-          className="flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-zinc-200"
-          onClick={() => setHelpOpen((v) => !v)}
-          title="Mit csinálnak az AI-vezérlők?"
-        >
-          <CircleHelp className="size-3.5" /> AI súgó — mit csinálnak a vezérlők?
-        </button>
-      </div>
-      {helpOpen && (
-        <div className="px-3 py-2 border-b border-zinc-800 bg-zinc-900/60 space-y-1.5 max-h-56 overflow-y-auto">
-          {HELP.map((h) => (
-            <div key={h.k} className="text-[11px] leading-snug">
-              <b className="text-zinc-200">{h.k}</b>: <span className="text-zinc-400">{h.v}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
       {/* Chat */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2">
         {project.chat.length === 0 && (
           <div className="text-[12px] text-zinc-500 leading-relaxed pt-4">
-            Írd le, mit szeretnél — pl. „Készíts egy kígyójátékot, mobilra is működjön”. Az AI megírja a teljes fájlt,
-            és az előnézetben azonnal látod. A válasz utolsó kódblokkja a „Kód beillesztése” gombbal kerül a szerkesztőbe.
+            Mit építsünk? Pl. „Kígyójáték, mobilra is”.
           </div>
         )}
         {project.chat.map((m, i) => {
@@ -472,7 +433,7 @@ export default function AiPanel() {
         {/* AI-munka ismétlése, ha a válasz meghiúsult — a hibát nem kell kihagyni */}
         {lastFailed && (
           <div className="border border-amber-500/40 bg-amber-500/10 rounded-lg px-3 py-2 flex items-center gap-2">
-            <span className="text-[11px] text-amber-200 flex-1">A legutóbbi AI-válasz nem érkezett meg. Próbáld újra — modellt/szolgáltatót cserélhetsz előbb fent.</span>
+            <span className="text-[11px] text-amber-200 flex-1">Nem érkezett válasz.</span>
             <Button size="sm" className="h-7 text-[11px] bg-amber-500 hover:bg-amber-400 text-amber-950 font-semibold" onClick={() => retryChat()}>
               <RotateCw className="size-3 mr-1" /> Ismétlés
             </Button>
@@ -490,7 +451,7 @@ export default function AiPanel() {
       {phOpen && (
         <div className="mx-2 mb-1.5 p-2 bg-zinc-900 border border-zinc-700 rounded">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10.5px] text-zinc-400">✨ Javított prompt — szerkeszthető. Elküldheted így, vagy visszaírhatod a mezőbe.</span>
+            <span className="text-[10.5px] text-zinc-400">✨ Javított prompt</span>
             <button className="text-zinc-500 hover:text-zinc-300 text-xs" onClick={() => setPhOpen(false)}>×</button>
           </div>
           <Textarea value={phText} onChange={(e) => setPhText(e.target.value)} className="min-h-20 text-[11px] bg-zinc-950 border-zinc-700" />
@@ -521,7 +482,7 @@ export default function AiPanel() {
       {assetPick && project.assets.length > 0 && (
         <div className="mx-2 mb-1.5 p-2 bg-zinc-900 border border-zinc-700 rounded">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10.5px] text-zinc-400">Saját tartalmak — kattints a csatoláshoz (kép a látó modelleknek küldhető):</span>
+            <span className="text-[10.5px] text-zinc-400">Csatolás:</span>
             <button className="text-zinc-500 hover:text-zinc-300 text-xs" onClick={() => setAssetPick(false)}>×</button>
           </div>
           <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
@@ -563,10 +524,10 @@ export default function AiPanel() {
               variant="ghost"
               size="icon"
               className={`size-7 ${assetPick ? 'text-emerald-300' : 'text-zinc-400 hover:text-zinc-200'}`}
-              title="Saját tartalom csatolása a projekt feltöltött asszetei közül"
+              title="Asszet csatolása"
               onClick={() => {
                 if (!project.assets.length) {
-                  toast.info('Még nincs feltöltött tartalom — a 🎨 Studio → 📦 Asszetek fülön tudsz képet, hangot, JSON-t feltölteni');
+                  toast.info('Nincs asszet — feltöltés: Studio → Asszetek');
                   return;
                 }
                 setAssetPick((v) => !v);
@@ -574,7 +535,7 @@ export default function AiPanel() {
             >
               <Package className="size-4" />
             </Button>
-            <Button variant="ghost" size="icon" className="size-7 text-zinc-400 hover:text-amber-300" title="Prompt-segéd: javítja a kérésedet — a Műfaj választóhoz igazodva" onClick={doImprove} disabled={phBusy}>
+            <Button variant="ghost" size="icon" className="size-7 text-zinc-400 hover:text-amber-300" title="Prompt-segéd" onClick={doImprove} disabled={phBusy}>
               <Sparkles className="size-4" />
             </Button>
           </div>
@@ -585,7 +546,7 @@ export default function AiPanel() {
             value={settings.genre || 'altalanos'}
             onValueChange={(v) => setSetting('genre', v === 'altalanos' ? '' : v)}
           >
-            <SelectTrigger className="h-6 text-[10.5px] w-[170px] bg-zinc-900 border-zinc-700" title="Műfaji irány: a ✨ prompt-segéd, az AI válaszok és a Workflow rendszerüzenete ehhez a műfajhoz hangolódik">
+            <SelectTrigger className="h-6 text-[10.5px] w-[170px] bg-zinc-900 border-zinc-700" title="Műfaj">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -622,9 +583,6 @@ export default function AiPanel() {
               <Trash2 className="size-3.5" />
             </Button>
           )}
-        </div>
-        <div className="text-[9.5px] text-zinc-600 mt-1 flex items-center gap-1">
-          <Quote className="size-2.5" /> A válaszok magyarul jönnek; a teljes fájl egy kódblokkban — ahogy a Kódstúdió megkívánja.
         </div>
       </div>
     </div>
