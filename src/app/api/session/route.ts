@@ -2,10 +2,16 @@
  * GET  /api/session → az utolsó szerver-oldali mentés betöltése
  * POST /api/session → teljes projekt-állapot mentése (biztonsági másolat)
  *
- * Védelem (2026-11-13 audit alapján):
+ * Védelem (2026-11-13 audit + 1. kör, 5. tétel):
+ *  - Origin-ellenőrzés írásra: idegen weboldal „simple request" POST-tal
+ *    nem írhatja felül a mentést (korábban bizonyítottan lehetett).
+ *    POST csak application/json tartalomtípussal fogadható el.
  *  - Ha a szerver SESSION_PIN környezeti változóval fut, MINDKÉT végpont
  *    x-session-pin fejlécet követel (timing-safe összehasonlítással).
- *    PIN nélkül (helyi, egyszemélyes használat) a működés változatlan.
+ *    Nem-loopback Host esetén PIN nélkül a végpont zárva van — LAN-ra
+ *    vagy publikus címre kitéve a PIN kötelező, nem opcionális extra.
+ *  - A mentés helye rögzített (~/.kodstudio/ vagy SESSION_FILE env),
+ *    nem cwd-függő, így újrabuild nem tünteti el.
  *  - Méretkorlát (15 MB) és projects-darabszám-korlát (500).
  *  - Bejövő adat minimál validálása (név + files tömb; fájlonkénti méretlimit).
  *  - Párhuzamos mentések biztonsága: egyedi (.pid + időbélyeg) tmp fájlnév.
@@ -14,10 +20,20 @@
 
 import { NextResponse } from 'next/server';
 import { promises as fs } from 'fs';
+import os from 'os';
 import path from 'path';
 import { timingSafeEqual } from 'crypto';
+import {
+  crossSiteFetch,
+  hostnameOfHost,
+  isLoopbackHost,
+  legacySessionFilePath,
+  originAllowed,
+  sessionFilePath,
+} from '@/lib/studio/session-guard';
 
-const FILE = path.join(process.cwd(), 'db', 'studio-session.json');
+const FILE = sessionFilePath(process.env, os.homedir());
+const LEGACY_FILE = legacySessionFilePath(process.cwd());
 const PIN = process.env.SESSION_PIN || '';
 const MAX_BYTES = 15 * 1024 * 1024; // 15 MB — e felett a mentés elutasítva
 const MAX_PROJECTS = 500;
@@ -32,6 +48,28 @@ function pinOk(req: Request): boolean {
   return timingSafeEqual(a, b);
 }
 
+/** Írási védelem: idegen Origin / cross-site fetch / nem-JSON → elutasítás. */
+function writeGuard(req: Request): NextResponse | null {
+  if (crossSiteFetch(req.headers.get('sec-fetch-site'))) {
+    return NextResponse.json({ ok: false, error: 'Idegen oldalról érkező írás elutasítva' }, { status: 403 });
+  }
+  if (!originAllowed(req.headers.get('origin'), req.headers.get('host'))) {
+    return NextResponse.json({ ok: false, error: 'Idegen Origin — írás elutasítva' }, { status: 403 });
+  }
+  const ct = (req.headers.get('content-type') || '').toLowerCase();
+  if (!ct.includes('application/json')) {
+    return NextResponse.json({ ok: false, error: 'Csak application/json tartalomtípus fogadható el' }, { status: 415 });
+  }
+  return null;
+}
+
+/** Nem-loopback Host + nincs PIN → zárva (LAN/publikus kitettség védelme). */
+function pinRequiredButMissing(req: Request): boolean {
+  if (PIN) return false;
+  const host = hostnameOfHost(req.headers.get('host'));
+  return !!host && !isLoopbackHost(host);
+}
+
 function needPinResponse(extra: Record<string, unknown> = {}) {
   return NextResponse.json(
     { ok: false, needPin: true, error: 'A munkamenet-kód hiányzik vagy hibás (x-session-pin fejléc)', ...extra },
@@ -40,9 +78,11 @@ function needPinResponse(extra: Record<string, unknown> = {}) {
 }
 
 export async function GET(req: Request) {
-  if (!pinOk(req)) return needPinResponse({ projects: [], activeId: '', savedAt: null });
+  if (!pinOk(req) || pinRequiredButMissing(req)) return needPinResponse({ projects: [], activeId: '', savedAt: null });
   try {
-    const raw = await fs.readFile(FILE, 'utf-8');
+    // rögzített hely; ha ott még nincs, a régi cwd-függő helyről olvasunk
+    // (egyszeri migrációs visszaesés, írás már az új helyre megy)
+    const raw = await fs.readFile(FILE, 'utf-8').catch(() => fs.readFile(LEGACY_FILE, 'utf-8'));
     const d = JSON.parse(raw);
     return NextResponse.json({
       projects: d.projects || [],
@@ -55,7 +95,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!pinOk(req)) return needPinResponse();
+  const guard = writeGuard(req);
+  if (guard) return guard;
+  if (!pinOk(req) || pinRequiredButMissing(req)) return needPinResponse();
 
   // méretkorlát már a fejlőcből is (ha megvan adva)
   const cl = Number(req.headers.get('content-length') || '0');
