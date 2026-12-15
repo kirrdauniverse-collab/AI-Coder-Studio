@@ -147,7 +147,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     key: false,
     optKey: true,
     maxTokens: 4096,
-    keyHelp: 'Ingyenes kulcs: auth.pollinations.ai → másold be ide, majd a ⟳ gombbal frissítsd a modelllistát. Kulcs nélkül a szöveg/kódgenerálás nem működik (a szolgáltató 401-et ad; a névtelen szint egyetlen modellje 2026-12-15-én hibás volt). A képgenerálás kulcs nélkül is megy.',
+    keyHelp: 'Kulcs: auth.pollinations.ai → ide, majd ⟳. Szöveghez kell; kép kulcs nélkül is megy.',
     dyn: true,
     models: [
       ['openai/gpt-5.4-nano', 'GPT-5.4 Nano (Pollinations)', 'text'],

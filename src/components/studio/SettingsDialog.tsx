@@ -71,15 +71,14 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle className="text-zinc-100">Beállítások</DialogTitle>
           <DialogDescription className="text-zinc-400 text-[12px]">
-            Az API-kulcsok kizárólag a böngésző localStorage tárában tárolódnak, a kódba soha nem épülnek be.
+            Kulcsok: csak ebben a böngészőben.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex items-start gap-2 p-2.5 rounded-lg border border-amber-600/40 bg-amber-500/5 text-[11.5px] text-amber-200/90">
           <AlertTriangle className="size-4 shrink-0 mt-0.5" />
           <div>
-            <b>Biztonsági jegyzet:</b> ha egy kulcs valaha chatbe vagy nyilvános helyre került, állítsd le és generálj újat a
-            szolgáltató paneljén (pl. openrouter.ai/keys, console.mistral.ai). Egyetlen kulcs sincs beágyazva ebbe az appba.
+            <b>Figyelem:</b> kiszivárgott kulcsot állíts le és generálj újat a szolgáltatónál.
           </div>
         </div>
 
@@ -112,7 +111,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="border-t border-zinc-800 pt-3 space-y-2">
-          <div className="text-[12px] font-semibold text-zinc-200">Puter fiók — kulcs nélküli AI, közvetlen bejelentkezéssel</div>
+          <div className="text-[12px] font-semibold text-zinc-200">Puter fiók</div>
           <div className="flex items-center gap-2 flex-wrap">
             <UserCircle2 className="size-5 text-zinc-400" />
             <span className="text-[12px] text-zinc-300">
@@ -128,10 +127,6 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
                 <LogIn className="size-3.5 mr-1" /> Bejelentkezés Puterrel
               </Button>
             )}
-          </div>
-          <div className="text-[10.5px] text-zinc-500">
-            A Puter-fiókkal (puter.com) API-kulcs nélkül használhatsz GPT, Claude, Gemini, DeepSeek és más modelleket — a felhasználás a saját Puter fiókodon megy.
-            A bejelentkezés egy Puter felugró ablakban történik, az adatok nem az appba kerülnek.
           </div>
         </div>
 
@@ -174,7 +169,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
           <div className="text-[10.5px] text-zinc-500 mt-1.5">
-            A szerver-oldali mentés biztonsági másolat: az API-kulcsokat NEM tartalmazza (azok csak a böngésződbben élnek).
+            A mentés kulcsokat nem tartalmaz.
           </div>
         </div>
 

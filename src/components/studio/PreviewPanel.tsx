@@ -125,9 +125,9 @@ export default function PreviewPanel({ onReportError }: { onReportError?: (err: 
     const shot = await requestScreenshot(frameRef.current?.contentWindow, { timeoutMs: 2000 });
     if (shot.ok) {
       useStudio.getState().setLastScreenshot(shot.dataUrl, 'kézi képernyőkép');
-      toast.success('Képernyőkép mentve — a kritikus/tesztelő lépés látó modellje megkapja');
+      toast.success('Képernyőkép mentve');
     } else {
-      toast.error('Képernyőkép nem sikerült: ' + shot.error + ' (canvas-alapú játéknál működik)', { duration: 8000 });
+      toast.error('Képernyőkép hiba: ' + shot.error, { duration: 8000 });
     }
   };
 

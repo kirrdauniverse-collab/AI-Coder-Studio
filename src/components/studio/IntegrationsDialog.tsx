@@ -100,12 +100,9 @@ export default function IntegrationsDialog({ onClose }: { onClose: () => void })
           {/* ————— GitHub ————— */}
           <section className="space-y-2.5">
             <h3 className="text-[12.5px] font-semibold text-emerald-300 flex items-center gap-1.5">
-              🐙 GitHub — kód tárolása és szinkronizálása
+              🐙 GitHub
             </h3>
-            <p className="text-[11px] text-zinc-500 leading-snug">
-              A token <b>csak a böngésződben</b> tárolódik (nem megy szerverre, nem kerül projektbe).
-              Készíts personal access tokent <b>repo</b> jogosultsággal: github.com → Settings → Developer settings → Tokens.
-            </p>
+            <p className="text-[11px] text-zinc-500 leading-snug">Token (<b>repo</b> jog): github.com → Settings → Developer settings → Tokens. Csak a böngészőben tárolódik.</p>
             <div className="flex gap-2">
               <Input
                 type="password"
@@ -182,10 +179,6 @@ export default function IntegrationsDialog({ onClose }: { onClose: () => void })
               )}
             </div>
             {ghStatus && <div className="text-[11px] text-zinc-400">{ghStatus}</div>}
-            <p className="text-[10.5px] text-zinc-600 leading-snug">
-              A feltöltés fájlanként külön commitot ír a megadott mappába; a meglévő fájlokat frissíti. A letöltés a mappa
-              szöveges fájljait átmásolja az aktuális projektbe (ÚJ fájlként jelennek meg, ha még nincsenek).
-            </p>
           </section>
 
           <hr className="border-zinc-800" />
@@ -193,14 +186,9 @@ export default function IntegrationsDialog({ onClose }: { onClose: () => void })
           {/* ————— Célplatformok ————— */}
           <section className="space-y-2.5">
             <h3 className="text-[12.5px] font-semibold text-emerald-300 flex items-center gap-1.5">
-              🎮 Játékfejlesztő platformok — célként beállítható szolgáltatások
+              🎮 Célplatformok
             </h3>
-            <p className="text-[11px] text-zinc-500 leading-snug">
-              <b>Célplatform beállítása</b>: az AI innen kezdve a platform natív nyelvén kódol (pl. Roblox → Luau, Unity → C#,
-              GameMaker → GML), a chatben ÉS a Workflow-ban is. <b>Export</b>: platform-kész ZIP (mappastruktúra + README +
-              publikálási ellenőrzőlista). A végleges build a platform saját eszközével fut (Roblox Studio, Unity Editor,
-              steamcmd…) — a csomag útmutatót és forrást ad, ezt őszintén jelzi is.
-            </p>
+            <p className="text-[11px] text-zinc-500 leading-snug">Célplatform: az AI natív nyelven kódol. Export: ZIP + útmutató; a build a platform eszközével fut.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {Object.values(PLATFORMS).map((p) => {
                 const active = (settings.platform || 'web') === p.id;
