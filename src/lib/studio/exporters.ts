@@ -8,6 +8,7 @@ import type { Asset, LangKey, Project } from './types';
 import { previewDoc } from './preview';
 import { LANG_MAP } from './preview';
 import { loadServerPin, saveServerPin } from './storage';
+import { assetManifest, licenceListText } from './asset-library';
 
 export function downloadBlob(blob: Blob, name: string): void {
   const a = document.createElement('a');
@@ -59,12 +60,12 @@ export function slugify(name: string): string {
   );
 }
 
-/* Asszet-méretkorlátok (1. kör, 6. tétel): az asszetek dataURL-ként a
- * localStorage-ban élnek a projektekkel együtt (~5 MB kvóta). Korlát nélkül
- * egy-két nagyobb kép/hang megtöltötte a kvótát, és onnantól semmi nem
- * mentődött. Egy asszet max 1,5 MB, projektenként összesen max 3 MB. */
-export const MAX_ASSET_BYTES = 1536 * 1024;
-export const MAX_ASSETS_TOTAL_BYTES = 3 * 1024 * 1024;
+/* Asszet-méretkorlátok: az asszet-adat a 2. kör óta IndexedDB-ben él
+ * (asset-db.ts), nem a localStorage kvótáját terheli, ezért a korlátok
+ * magasabbak. Egy asszet max 4 MB, projektenként összesen max 16 MB —
+ * ennél nagyobb média már nem böngészős projektbe való. */
+export const MAX_ASSET_BYTES = 4 * 1024 * 1024;
+export const MAX_ASSETS_TOTAL_BYTES = 16 * 1024 * 1024;
 
 export function assetDataBytes(a: Asset): number {
   if (typeof a.size === 'number' && a.size > 0) return a.size;
@@ -116,7 +117,7 @@ export async function buildProjectZip(p: Project): Promise<JSZip> {
     zip.file(fname, f.code);
   }
   const used = new Set<string>();
-  const assetMeta: { nev: string; tipus: string; fajl: string; meret: number }[] = [];
+  const assetMeta: { nev: string; tipus: string; fajl: string; meret: number; forras?: string; licenc?: string; prompt?: string; szerep?: string }[] = [];
   for (const a of p.assets || []) {
     const fname = assetFileName(a, used);
     const m = /^data:([^;,]+);base64,([\s\S]*)$/.exec(a.data || '');
@@ -125,7 +126,7 @@ export async function buildProjectZip(p: Project): Promise<JSZip> {
     } else {
       zip.file('assets/' + fname, a.data || '');
     }
-    assetMeta.push({ nev: a.name, tipus: a.type, fajl: 'assets/' + fname, meret: assetDataBytes(a) });
+    assetMeta.push({ nev: a.name, tipus: a.type, fajl: 'assets/' + fname, meret: assetDataBytes(a), forras: a.source, licenc: a.licence, prompt: a.prompt, szerep: a.role });
   }
   // Metaadatok: jelenetek, komponensek, asszetek (a workflow-eredmények
   // nagyok, azok a chatben maradnak)
@@ -139,6 +140,9 @@ export async function buildProjectZip(p: Project): Promise<JSZip> {
     asszetek: assetMeta,
   };
   zip.file('kodstudio-meta.json', JSON.stringify(meta, null, 2));
+  // Licenclista: minden asszet forrása és joga a kész app mellett is tudható
+  zip.file('LICENCEK.txt', licenceListText(p.assets || [], p.name));
+  zip.file('ASSET-MANIFEST.json', JSON.stringify(assetManifest(p.assets || []), null, 2));
   return zip;
 }
 
@@ -398,7 +402,7 @@ export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImport
   let lang: LangKey | '' = '';
   let components: ZipImportResult['components'] = [];
   let scenes: ZipImportResult['scenes'] = [];
-  let assetMeta: { nev?: string; tipus?: string; fajl?: string }[] = [];
+  let assetMeta: { nev?: string; tipus?: string; fajl?: string; forras?: string; licenc?: string; prompt?: string; szerep?: string }[] = [];
   const metaF = zip.file('kodstudio-meta.json');
   if (metaF) {
     try {
@@ -407,7 +411,7 @@ export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImport
         nyelv?: string;
         komponensek?: { nev?: string; kod?: string }[];
         jelenetek?: { nev?: string; tipus?: string; adat?: unknown }[];
-        asszetek?: { nev?: string; tipus?: string; fajl?: string }[];
+        asszetek?: { nev?: string; tipus?: string; fajl?: string; forras?: string; licenc?: string; prompt?: string; szerep?: string }[];
       };
       name = m.nev || '';
       if (m.nyelv && LANGS[m.nyelv as LangKey]) lang = m.nyelv as LangKey;
@@ -431,6 +435,8 @@ export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImport
       !f.name.startsWith('.') &&
       !f.name.includes('__MACOSX') &&
       f.name !== 'kodstudio-meta.json' &&
+      f.name !== 'LICENCEK.txt' &&
+      f.name !== 'ASSET-MANIFEST.json' &&
       !f.name.startsWith('assets/')
   );
   for (const f of entries) {
@@ -479,6 +485,10 @@ export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImport
           type,
           data: `data:${ASSET_MIME[ext] || 'application/octet-stream'};base64,${b64}`,
           size: bytes,
+          source: meta?.forras,
+          licence: meta?.licenc,
+          prompt: meta?.prompt,
+          role: meta?.szerep,
         });
       } else {
         const text = await f.async('string');
@@ -489,6 +499,10 @@ export async function importZipData(data: Blob | ArrayBuffer): Promise<ZipImport
           type,
           data: text,
           size: text.length,
+          source: meta?.forras,
+          licence: meta?.licenc,
+          prompt: meta?.prompt,
+          role: meta?.szerep,
         });
       }
     } catch {
