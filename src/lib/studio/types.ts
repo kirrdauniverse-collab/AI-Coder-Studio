@@ -41,8 +41,14 @@ export interface Asset {
   id: string;
   name: string;
   type: 'image' | 'audio' | 'json' | 'text' | 'other';
-  data: string; // dataURL vagy szöveg
+  data: string; // dataURL vagy szöveg (perzisztencia: IndexedDB, lásd asset-db.ts)
   size?: number;
+  source?: string; // honnan származik (feltöltés / generálás / beépített készlet)
+  licence?: string; // felhasználási jog (pl. CC0, saját generálás, ismeretlen)
+  prompt?: string; // generált asszetnél a készítéshez használt prompt
+  role?: string; // szerep a játékban/appban (pl. főhős sprite, háttér, ugrás-hang)
+  width?: number;
+  height?: number;
 }
 
 export interface ComponentItem {
@@ -60,6 +66,17 @@ export interface SceneItem {
 
 export type WfStatus = 'pending' | 'run' | 'done' | 'error' | 'stopped';
 
+/** Workflow-lépés típusa (2. kör): a szöveg/kód mellett valódi kép- és
+ *  hanggeneráló lépés is van — a „grafikus" és „hang" szerep így nem
+ *  csak prompt-jelmez, hanem eltérő képességű végrehajtás. */
+export type WfKind = 'text' | 'code' | 'image' | 'sound';
+
+export interface WfCheckInfo {
+  rounds: number; // hány automatikus javítókör futott (0 = elsőre hibátlan)
+  errors: string[]; // az utolsó ellenőrzés hibái (üres = rendben)
+  fixed: boolean; // a hurok javított-e a kódon
+}
+
 export interface WfStep {
   id: string;
   prompt: string;
@@ -69,6 +86,11 @@ export interface WfStep {
   result: string;
   error: string;
   meta: string;
+  kind?: WfKind; // régi lépéseknél hiányozhat → 'text'
+  structured?: unknown; // validált JSON-kimenet (terv/feladatlista/paletta), ha volt
+  tokensIn?: number; // becsült bemeneti token
+  tokensOut?: number; // becsült kimeneti token
+  check?: WfCheckInfo; // automatikus ellenőrző hurok eredménye kódlépésnél
 }
 
 export interface Workflow {

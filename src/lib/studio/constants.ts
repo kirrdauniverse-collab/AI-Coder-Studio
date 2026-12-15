@@ -341,7 +341,7 @@ if (e.key==='ArrowRight') dir={x:1,y:0};
 // Workflow — lépéssor-sablonok („gyártósorok”). A `task` jelzi, milyen típusú
 // modell a legjobb az adott lépéshez — a betöltéskor a Kódstúdió automatikusan
 // megpróbál ilyet kiosztani a jelenlegi szolgáltató modelljei közül (kiosztás).
-export interface PipelineStep { prompt: string; task?: 'text' | 'code' | 'vision' }
+export interface PipelineStep { prompt: string; task?: 'text' | 'code' | 'vision' | 'image' | 'sound' }
 export interface PipelineDef { id: string; name: string; emoji: string; desc: string; steps: PipelineStep[] }
 
 export const PIPELINES: Record<string, PipelineDef> = {
@@ -356,9 +356,9 @@ export const PIPELINES: Record<string, PipelineDef> = {
       { prompt: 'FELADATOKRA BONTÁS: a tervet bontsd konkrét, sorrendezett feladatlistára (5–10 feladat). Feladatonként: mit kell elkészíteni, milyen típusú munka (terv / sztori / grafika / zene-hang / kódolás / teszt), és becsült nagyság (kis/közepes/nagy).', task: 'text' },
       { prompt: 'FELADATOK KIOSZTÁSA: a feladatlistához rendelj „szerepkört” és megfelelő modelltípust minden feladathoz (szöveges modell, kódmodell, látó modell, képgenerátor), és sorold fel, hogy a következő lépésekben (sztori, grafika, zene, kódolás, teszt) melyik feladat melyik lépésben készül el. Rövid, táblázatszerű összefoglalót adj.', task: 'text' },
       { prompt: 'SZTORI: írd meg a játék lényegét/történetét: világ, főszereplő, konfliktus, cél, befejezés. Adj 3–5 jelenetvázlatot, és ha alkalmas, rövid párbeszéd- vagy narrációvázlatokat. A hangvétel legyen sötét, felnőtt, drámai eszközökkel — a szolgáltató tartalmi szabályain belül. Ha a projektben vannak feltöltött tartalmak, hivatkozz rájuk név szerint.', task: 'text' },
-      { prompt: 'GRAFIKAI ELEMEK: terverd el a vizuális megjelenést: színpaletta konkrét hex-kódokkal, karakter/sprite-leírások, háttér, HUD stílus, animáció-lista. Adj canvas/CSS alapú vektoros vagy procedurális megoldásokat kódrészletként, és ha képgenerátor is rendelkezésre áll, adj rövid képpromptokat is.', task: 'text' },
-      { prompt: 'ZENE ÉS HANGOK: tervezd meg a hangzásvilágot, és adj futtatható WebAudio kódot: rövid procedurális hangok (ugrás, pontszerzés, találat, veszteség) és egy egyszerű, loop-olható chiptune háttérdallam. Ne külső fájlt adj, hanem JS-ben generált hangot.', task: 'code' },
-      { prompt: 'KÓDOLÁS: az összes eddigi eredmény (terv, feladatlista, sztori, grafika, hangok) alapján írd meg a TELJES, futtatható játékot EGYETLEN HTML fájlban (CSS és JS beágyazva). A grafikai terv színeit és a hanggenerátort építsd be. A játék fusson asztalon ÉS mobilon, legyen pontszám, újraindítás és érthető visszajelzés.', task: 'code' },
+      { prompt: 'GRAFIKAI ELEMEK: tervezd el a vizuális megjelenést: színpaletta konkrét hex-kódokkal, karakter/sprite-leírások, háttér, HUD stílus. A válasz végén adj legfeljebb 4 képpromptot sprite/objektum-készletként, egységes stílusban, pontosan ebben a formában, soronként: IMAGE: fajlnev.jpg | szerep | angol képprompt — ezekből a stúdió VALÓDI képeket generál asszetként ugyanazzal a style bible-lel, a kód assets/fajlnev.jpg hivatkozással éri el őket.', task: 'image' },
+      { prompt: 'ZENE ÉS HANGOK: tervezd meg a hangzásvilágot. A válasz végén sorold fel a szükséges hangokat pontosan ebben a formában, soronként: SOUND: fajlnev.wav | tipus — tipus lehet: ugras, pont, talalat, vesztes, gyozelem, katt, dallam. Ezekből a stúdió VALÓDI, lejátszható WAV hangfájlokat szintetizál asszetként, a kód assets/fajlnev.wav hivatkozással éri el őket.', task: 'sound' },
+      { prompt: 'KÓDOLÁS: az összes eddigi eredmény (terv, feladatlista, sztori, grafika, hangok) alapján írd meg a TELJES, futtatható játékot EGYETLEN HTML fájlban (CSS és JS beágyazva). A grafikai terv színeit építsd be, és használd a generált asszeteket assets/<fájlnév> hivatkozással (képek <img>/canvas, hangok <audio>/Audio). A játék fusson asztalon ÉS mobilon, legyen pontszám, újraindítás és érthető visszajelzés.', task: 'code' },
       { prompt: 'ILLESZTÉS ÉS TESZT: nézd át az előző lépésben készült kódot hibakereső szemmel: fut-e a játék, kezelhető-e mobilon is (érintés), van-e újraindítás, kezelje-e a hibás bemenetet, nem törik-e el gyors billentyűzet-érintésnél. Javíts minden problémát, és add meg a VÉGLEGES teljes fájlt, majd rövid teszt-leírást (mit és hogyan ellenőrizzünk).', task: 'code' },
     ],
   },
@@ -383,7 +383,7 @@ export const PIPELINES: Record<string, PipelineDef> = {
       { prompt: 'ÖTLET ÉS MŰFAJ: javasolj egy sztori-vezérelt kaland ötletet (állapotgépes jelenetek, tárgyak, döntések következményei). Indokold röviden.', task: 'text' },
       { prompt: 'VILÁG ÉS HÁTTÉRTÖRTÉNET: építsd fel a világot: helyszínek, karakterek, konfliktus, időszak. Sötét, felnőtt hangnem, drámai eszközökkel.', task: 'text' },
       { prompt: 'JELENETEK ÉS DÖNTÉSEK: írj 6–8 jelenetet szöveggel és 2-3 döntési opcióval, következményekkel; jelöld a jelenetek közti átvezetéseket.', task: 'text' },
-      { prompt: 'HANGULAT: adj WebAudio alapú hangokkal (járás, fordulat, befejezés) és szín-paletta/UI stílus javaslattal.', task: 'code' },
+      { prompt: 'HANGULAT: tervezd meg a hangzásvilágot és a szín-palettát. A válasz végén sorold fel a hangokat ebben a formában, soronként: SOUND: fajlnev.wav | tipus (ugras, pont, talalat, vesztes, gyozelem, katt, dallam) — ezekből valódi WAV asszetek készülnek.', task: 'sound' },
       { prompt: 'KÓDOLÁS: a jelenetstruktúra alapján írd meg a teljes, futtatható kalandjátékot egyetlen HTML fájlban (jelenet-állapotgép, leltár, mentés-export), benne a hangokkal.', task: 'code' },
       { prompt: 'TESZT: futás végigkövetése, hibajavítás, mobilon is kattintható legyen; add meg a végleges fájlt és rövid tesztlistát.', task: 'code' },
     ],
