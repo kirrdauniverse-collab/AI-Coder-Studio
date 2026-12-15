@@ -100,11 +100,13 @@ export function saveActiveId(id: string): void {
   safeStorage.set(LS.active, id);
 }
 
-export function loadDynModels(): Record<string, [string, string][]> {
-  return loadJSON<Record<string, [string, string][]>>(LS.models, {});
+// Élő modelllisták: [azonosító, név, kategória?] — a kategória nélküli
+// régi mentések is olvashatók (besorolás ilyenkor azonosítóból történik).
+export function loadDynModels(): Record<string, [string, string, string?][]> {
+  return loadJSON<Record<string, [string, string, string?][]>>(LS.models, {});
 }
 
-export function saveDynModels(m: Record<string, [string, string][]>): void {
+export function saveDynModels(m: Record<string, [string, string, string?][]>): void {
   saveJSON(LS.models, m);
 }
 

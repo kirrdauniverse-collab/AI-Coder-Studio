@@ -23,7 +23,7 @@ test('beépített lista: nincs elavult modellnév, minden id szolgáltató/model
   expect(ids[0]).toBe('openai/gpt-5.4-nano');
 });
 
-test('parsePollinationsModels: csak nem-közösségi, élő szövegmodell marad', () => {
+test('parsePollinationsModels: nem-közösségi, élő szöveg- és képi modell marad kategóriával', () => {
   const raw = {
     data: [
       { id: 'openai/gpt-5.4-nano', title: 'GPT-5.4 Nano', category: 'text', community: false, health: { status: 'healthy' } },
@@ -39,8 +39,9 @@ test('parsePollinationsModels: csak nem-közösségi, élő szövegmodell marad'
     ],
   };
   expect(parsePollinationsModels(raw)).toEqual([
-    ['openai/gpt-5.4-nano', 'GPT-5.4 Nano (Pollinations)'],
-    ['meta/llama-3.3-70b-instruct', 'meta/llama-3.3-70b-instruct'],
+    ['openai/gpt-5.4-nano', 'GPT-5.4 Nano (Pollinations)', 'vision'],
+    ['black-forest-labs/flux.1-schnell', 'FLUX.1 Schnell (Pollinations)', 'image'],
+    ['meta/llama-3.3-70b-instruct', 'meta/llama-3.3-70b-instruct', 'text'],
   ]);
 });
 

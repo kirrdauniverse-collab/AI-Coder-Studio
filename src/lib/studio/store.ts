@@ -38,6 +38,7 @@ import {
   uid,
 } from './storage';
 import { callProvider, callProviderDetailed, fallbackOrder, fetchModels, TRUNCATION_NOTICE } from './ai';
+import { mergeModelLists, type ModelEntry } from './model-select';
 import { executeStep, stepMeta } from './workflow-run';
 import { BENCHMARKS, type BenchmarkId } from './benchmarks';
 import { projectContext } from './workflow-structured';
@@ -89,7 +90,7 @@ interface StudioState {
   projects: Project[];
   activeId: string;
   settings: Settings;
-  dynModels: Record<string, [string, string][]>;
+  dynModels: Record<string, [string, string, string?][]>;
   studioTab: StudioTab;
   logs: LogEntry[];
   busy: boolean; // AI-chat fut
@@ -185,7 +186,7 @@ interface StudioState {
   setKey: (pid: string, key: string) => void;
   refreshModels: (pid: string) => Promise<void>;
 
-  modelsOf: (pid: string) => [string, string, string][];
+  modelsOf: (pid: string) => ModelEntry[];
   getModel: (pid: string) => string;
   infoOf: (pid: string, model: string) => { fav: boolean; note: string; test?: { ok: boolean } };
 
@@ -1583,21 +1584,25 @@ ${projectContext(p)}${assetInventory(p)}`;
       const list = await fetchModels(pid);
       set((s) => ({ dynModels: { ...s.dynModels, [pid]: list } }));
       saveDynModels(get().dynModels);
-      toast.success(`${PROVIDERS[pid]?.name || pid}: ${list.length} modell lekérve`);
+      toast.success(`${PROVIDERS[pid]?.name || pid}: ${list.length} modell lekérve (élő lista)`);
     } catch (e) {
-      toast.error('Modelllista-hiba: ' + (e instanceof Error ? e.message : e));
+      // Őszinte hiba + statikus tartalék: a beépített lista marad érvényben
+      toast.error(
+        'Modelllista-hiba: ' +
+          (e instanceof Error ? e.message : e) +
+          ' — a beépített (statikus) lista marad érvényben.'
+      );
     }
   },
 
-  modelsOf(pid) {
+  modelsOf(pid): ModelEntry[] {
     const st = get();
-    const dyn = (st.dynModels[pid] || []) as [string, string][];
-    const base = PROVIDERS[pid]?.models || [];
-    const all = [...base] as [string, string, string][];
-    for (const [id, name] of dyn) if (!all.some((m) => m[0] === id)) all.push([id, name, 'text']);
-    const custom = st.settings.custom[pid];
-    if (custom && !all.some((m) => m[0] === custom)) all.unshift([custom, custom, 'text']);
-    return all;
+    // Statikus tartalék + élő lista kategóriával + kézi modellnév
+    return mergeModelLists(
+      PROVIDERS[pid]?.models || [],
+      st.dynModels[pid] || [],
+      st.settings.custom[pid] || undefined
+    );
   },
 
   getModel(pid) {

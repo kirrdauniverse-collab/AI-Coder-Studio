@@ -5,6 +5,24 @@
 
 import { LOCAL_DEFAULTS, PROVIDERS } from './constants';
 import { loadDynModels, loadKeys, loadSettings, saveDynModels } from './storage';
+import {
+  TEST_PROMPTS,
+  VISION_TEST_PNG_DATAURL,
+  assertImageDataUrl,
+  classifyModel,
+  extractGoogleImageDataUrl,
+  extractImagenDataUrl,
+  extractOpenAiImageDataUrl,
+  googleImageRoute,
+  isImageGenerationModel,
+  parseGoogleModels,
+  parseOpenAiCompatModels,
+  parsePollinationsClassicModels,
+  pollinationsImageModelParam,
+  puterBareModel,
+  type ModelCategory,
+  type ModelEntry,
+} from './model-select';
 
 export type ChatRole = 'system' | 'user' | 'assistant';
 export type ContentPart =
@@ -103,15 +121,15 @@ export function pollinationsHelp(status: number, txt: string): string {
   return 'HTTP ' + status + ': ' + txt.slice(0, 200);
 }
 
-/** Pollinations /v1/models válasz szűrése a chatban használható modellekre.
- *  A nyers lista (2026-12-15: 198 tétel) kép-, hang-, embedding- és
- *  közösségi modelleket is tartalmaz — ezek a kódgeneráló listában csak
- *  félrevezetnének. Marad: nem-közösségi szövegmodell, nem „down"
- *  állapotú, hang-/őrző-/zenei modell nélkül. Címke: title, ha van. */
-export function parsePollinationsModels(d: unknown): [string, string][] {
+/** Pollinations /v1/models válasz szűrése a használható modellekre.
+ *  A nyers lista (2026-12-15: 198 tétel) hang-, embedding- és közösségi
+ *  modelleket is tartalmaz — ezek csak félrevezetnének. Marad: nem-közösségi
+ *  szöveg- ÉS képi modell (kategóriával), nem „down" állapotú, hang-/
+ *  őrző-/zenei modell nélkül. Címke: title, ha van. */
+export function parsePollinationsModels(d: unknown): ModelEntry[] {
   const data = (d as { data?: unknown[] })?.data;
   if (!Array.isArray(data)) return [];
-  const out: [string, string][] = [];
+  const out: ModelEntry[] = [];
   const seen = new Set<string>();
   for (const m of data) {
     const o = m as {
@@ -123,12 +141,12 @@ export function parsePollinationsModels(d: unknown): [string, string][] {
     };
     const id = o?.id;
     if (!id || seen.has(id)) continue;
-    if (o.category !== 'text') continue;
+    if (o.category !== 'text' && o.category !== 'image') continue;
     if (o.community || id.startsWith('community/')) continue;
     if (o.health?.status === 'down') continue;
     if (/audio|midijourney|qwen3guard/i.test(id)) continue;
     seen.add(id);
-    out.push([id, o.title ? o.title + ' (Pollinations)' : id]);
+    out.push([id, o.title ? o.title + ' (Pollinations)' : id, classifyModel(id, o.category)]);
   }
   return out;
 }
@@ -154,6 +172,7 @@ interface PuterGlobal {
   ai?: {
     chat?: (m: unknown, o?: unknown) => Promise<unknown>;
     listModels?: () => Promise<unknown>;
+    txt2img?: (prompt: string, o?: unknown) => Promise<unknown>;
   };
 }
 
@@ -274,6 +293,12 @@ export async function callProviderDetailed(
 ): Promise<ProviderReply> {
   const P = PROVIDERS[pid];
   if (!P) throw new Error('Ismeretlen szolgáltató: ' + pid);
+  // Képgenerátor modell chatben nem használható — őszinte jelzés, nem néma hiba
+  if (isImageGenerationModel(model)) {
+    throw new Error(
+      'Ez képgenerátor modell (' + model + '), chat/kódgenerálásra nem alkalmas. Képteszthez használd a Képteszt gombot, kódhoz válassz szöveg/kód modellt.'
+    );
+  }
 
   if (pid === 'puter') {
     const p = await ensurePuterReady();
@@ -423,8 +448,10 @@ export async function callProvider(
   return r.truncated ? r.text + TRUNCATION_NOTICE : r.text;
 }
 
-// Dinamikus modelllista-lekérdezés (OpenAI-kompatibilis /models végpont)
-export async function fetchModels(pid: string): Promise<[string, string][]> {
+// Dinamikus modelllista-lekérdezés (élő lista, kategóriával).
+// Hiba esetén a hívó a beépített statikus listát használja tovább
+// (tartalék), a hiba pedig őszintén megjelenik — nincs néma fallback.
+export async function fetchModels(pid: string): Promise<ModelEntry[]> {
   const P = PROVIDERS[pid];
   if (!P) throw new Error('Ismeretlen szolgáltató');
 
@@ -438,14 +465,18 @@ export async function fetchModels(pid: string): Promise<[string, string][]> {
       : Array.isArray((raw as { models?: unknown[] })?.models)
         ? (raw as { models: unknown[] }).models
         : [];
-    const list: [string, string][] = [];
+    const list: ModelEntry[] = [];
     const seen = new Set<string>();
     for (const m of arr) {
       const o = m as { id?: string; model_id?: string; provider?: string; name?: string; aliases?: string[] };
       const id = o?.id || o?.model_id;
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      list.push([String(id), String(o.provider ? o.provider + ' · ' : '') + String(o.name || o.aliases?.[0] || id)]);
+      list.push([
+        String(id),
+        String(o.provider ? o.provider + ' · ' : '') + String(o.name || o.aliases?.[0] || id),
+        classifyModel(String(id)),
+      ]);
     }
     if (!list.length) throw new Error('A Puter nem adott vissza modellt');
     const dyn = loadDynModels();
@@ -454,48 +485,42 @@ export async function fetchModels(pid: string): Promise<[string, string][]> {
     return list;
   }
 
-  if (!P.base) throw new Error('Ennél a szolgáltatónál nincs dinamikus modelllista');
+  if (!P.base && pid !== 'local') throw new Error('Ennél a szolgáltatónál nincs dinamikus modelllista');
   const key = getKeys()[pid] || '';
-  if (P.key && !key) throw new Error('Nincs API-kulcs megadva');
+  if (P.key && !key) throw new Error('Nincs API-kulcs megadva — add meg a Beállításokban, utána frissítsd a listát');
 
-  let url: string;
   const headers: Record<string, string> = {};
-  const urlsToTry: string[] = [];
+  let url: string;
   if (pid === 'google') {
-    url = `${P.base}/models`;
+    url = `${P.base}/models?pageSize=200`;
     headers['x-goog-api-key'] = key;
-    urlsToTry.push(url);
   } else {
     url = (pid === 'local' ? localBase() : P.base) + '/models';
     if ((P.key || P.optKey) && key) headers.Authorization = 'Bearer ' + key;
     if (pid === 'openrouter') headers['X-Title'] = 'Kodstudio';
-    urlsToTry.push(url);
-    // Pollinations: szándékosan nincs tartalék a régi
-    // text.pollinations.ai/models listára — az a névtelen szint egyetlen
-    // (2026-12-15-én hibás) modelljét adná vissza, ami a gen útvonalon
-    // nem használható, csak félrevezetne.
   }
 
-  let r: Response | null = null;
-  let lastStatus = 0;
-  let lastBody = '';
-  for (const u of urlsToTry) {
-    try {
-      const res = await fetch(u, { headers });
-      if (res.ok) {
-        r = res;
-        url = u;
-        break;
-      }
-      lastStatus = res.status;
-      lastBody = (await res.text()).slice(0, 300);
-    } catch (e) {
-      lastBody = e instanceof Error ? e.message : String(e);
+  let r: Response;
+  try {
+    r = await fetch(url, { headers });
+  } catch (e) {
+    // Pollinations: hálózati hiba esetén a klasszikus lista a tartalék
+    // (címkézve). Kulcshibánál nincs tartalék — ott őszinte hiba jár.
+    if (pid === 'pollinations') {
+      const classic = await fetchPollinationsClassicModels().catch(() => null);
+      if (classic?.length) return classic;
     }
+    throw new Error(netHelp(url, e));
   }
-  if (!r) {
-    if (pid === 'pollinations') throw new Error(pollinationsHelp(lastStatus || 0, lastBody));
-    throw new Error('HTTP ' + (lastStatus || '—') + ' (' + url + ') ' + lastBody.slice(0, 120));
+  if (!r.ok) {
+    const body = (await r.text()).slice(0, 300);
+    if (pid === 'pollinations' && r.status >= 500) {
+      const classic = await fetchPollinationsClassicModels().catch(() => null);
+      if (classic?.length) return classic;
+    }
+    throw new Error(
+      pid === 'pollinations' ? pollinationsHelp(r.status, body) : `HTTP ${r.status}: ${body.slice(0, 200)}`
+    );
   }
   let d: unknown;
   try {
@@ -503,31 +528,28 @@ export async function fetchModels(pid: string): Promise<[string, string][]> {
   } catch {
     throw new Error('A válasz nem értelmezhető JSON');
   }
-  // Két formátum: {data:[{id,...}]} (OpenAI) vagy sima tömb [{name,...}] (pl. Pollinations /models)
-  const g = d as {
-    data?: { id?: string; name?: string }[];
-    models?: { name?: string; displayName?: string }[];
-  };
-  const flat = Array.isArray(d) ? (d as { name?: string; id?: string; description?: string }[]) : g.data || [];
-  const list: [string, string][] =
+  const list: ModelEntry[] =
     pid === 'pollinations'
       ? parsePollinationsModels(d)
       : pid === 'google'
-      ? (g.models || [])
-          .filter((m) => m.name && String(m.name).includes('generateContent'))
-          .map((m) => [String(m.name).replace('models/', ''), m.displayName || String(m.name)])
-      : (
-          flat as { name?: string; id?: string; description?: string }[]
-        )
-          .map((m) => m.id || m.name)
-          .filter((id): id is string => !!id)
-          .map((id) => {
-            const o = flat.find((x) => (x.id || x.name) === id) as { description?: string; name?: string } | undefined;
-            return [id, o?.description || o?.name || id] as [string, string];
-          });
-  if (!list.length) throw new Error('A szolgáltató nem adott vissza modellt');
+        ? parseGoogleModels(d)
+        : parseOpenAiCompatModels(d);
+  if (!list.length) throw new Error('A szolgáltató nem adott vissza használható modellt');
   const dyn = loadDynModels();
   dyn[pid] = list;
+  saveDynModels(dyn);
+  return list;
+}
+
+/** Pollinations klasszikus modellista — CSAK tartalék, ha a gen végpont
+ *  elérhetetlen. A címke jelzi a forrást, nem csendes helyettesítés. */
+async function fetchPollinationsClassicModels(): Promise<ModelEntry[]> {
+  const r = await fetch('https://text.pollinations.ai/models');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const list = parsePollinationsClassicModels(await r.json());
+  if (!list.length) throw new Error('Üres klasszikus lista');
+  const dyn = loadDynModels();
+  dyn['pollinations'] = list;
   saveDynModels(dyn);
   return list;
 }
@@ -564,11 +586,239 @@ export async function testModel(
   codeTest: boolean,
   signal?: AbortSignal
 ): Promise<string> {
-  const prompt = codeTest
-    ? 'Írj egy rövid JavaScript-függvényt, amely visszaad két szám összegét. Csak a kód.'
-    : 'Válaszolj egyetlen rövid mondattal: működsz?';
-  return callProvider(pid, model, [
-    { role: 'system', content: 'Röviden, magyarul válaszolj.' },
-    { role: 'user', content: prompt },
-  ], signal);
+  return testModelByCategory(pid, model, codeTest ? 'code' : 'text', signal);
+}
+
+export interface ModelTestResult {
+  category: ModelCategory;
+  /** Emberi olvasatú eredmény (képnél bájtméret, szövegnél a válasz eleje) */
+  summary: string;
+  /** Képtesztnél a valódi kép dataURL-je (előnézethez), különben undefined */
+  imageDataUrl?: string;
+}
+
+/** Kategóriánkénti modellteszt (StoryAlive-rutin):
+ *  szöveg/kód → rövid chat; látás → valódi 1×1 PNG bemenet;
+ *  kép → ANGOL képprompt, és csak valódi képadat számít sikernek —
+ *  szöveges „siker" kép helyett tilos, őszinte hiba jár érte. */
+export async function testModelByCategory(
+  pid: string,
+  model: string,
+  category: ModelCategory,
+  signal?: AbortSignal
+): Promise<string> {
+  const r = await testModelDetailed(pid, model, category, signal);
+  return r.summary;
+}
+
+export async function testModelDetailed(
+  pid: string,
+  model: string,
+  category: ModelCategory,
+  signal?: AbortSignal
+): Promise<ModelTestResult> {
+  if (category === 'image') {
+    const dataUrl = await generateTestImage(pid, model, TEST_PROMPTS.image, signal);
+    const bytes = dataUrl.startsWith('data:')
+      ? assertImageDataUrl(dataUrl)
+      : -1; // https URL esetén a letöltött méretet a generátor ellenőrizte
+    return {
+      category,
+      summary: bytes > 0 ? `Valódi kép érkezett (${Math.round(bytes / 1024)} KB)` : 'Valódi kép érkezett (URL)',
+      imageDataUrl: dataUrl.startsWith('data:') ? dataUrl : undefined,
+    };
+  }
+  if (category === 'vision') {
+    const out = await callProvider(
+      pid,
+      model,
+      [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: TEST_PROMPTS.vision },
+            { type: 'image_url', image_url: { url: VISION_TEST_PNG_DATAURL } },
+          ],
+        },
+      ],
+      signal
+    );
+    return { category, summary: out };
+  }
+  const out = await callProvider(
+    pid,
+    model,
+    [
+      { role: 'system', content: 'Röviden, magyarul válaszolj.' },
+      { role: 'user', content: TEST_PROMPTS[category] },
+    ],
+    signal
+  );
+  return { category, summary: out };
+}
+
+/** Egy tesztkép legenerálása a szolgáltató saját képi útvonalán.
+ *  Visszaad: dataURL vagy https URL — mindkettő ellenőrzött képadat.
+ *  Ahol nincs képi útvonal, őszinte „nem támogatott" hiba jár. */
+export async function generateTestImage(
+  pid: string,
+  model: string,
+  promptEn: string,
+  signal?: AbortSignal
+): Promise<string> {
+  const P = PROVIDERS[pid];
+  if (!P) throw new Error('Ismeretlen szolgáltató: ' + pid);
+  const key = getKeys()[pid] || '';
+
+  if (pid === 'google') {
+    if (!key) throw new Error('Nincs Google API-kulcs megadva — add meg a Beállításokban');
+    return generateGoogleImage(model, promptEn, key, signal);
+  }
+
+  if (pid === 'puter') {
+    const p = await ensurePuterReady();
+    if (!p.auth?.isSignedIn?.()) {
+      if (!p.auth?.signIn) throw new Error('A Puter bejelentkezés nem elérhető');
+      await p.auth.signIn();
+    }
+    if (!p.ai?.txt2img) throw new Error('A Puter txt2img nem elérhető ebben a Puter.js verzióban');
+    // Csupasz modellnév (előtag nélkül) — előtaggal a Puter hibázik
+    const r = await p.ai.txt2img(promptEn, { model: puterBareModel(model) });
+    return puterImageToDataUrl(r);
+  }
+
+  if (pid === 'pollinations') {
+    const headers: Record<string, string> = {};
+    if (key) headers.Authorization = 'Bearer ' + key;
+    const q = new URLSearchParams({
+      width: '512',
+      height: '512',
+      seed: '42',
+      model: pollinationsImageModelParam(model),
+      nologo: 'true',
+      referrer: 'ai-coder-studio',
+    });
+    let r: Response;
+    try {
+      r = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(promptEn)}?${q}`, {
+        headers,
+        signal,
+      });
+    } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') throw e;
+      throw new Error(netHelp('https://image.pollinations.ai', e));
+    }
+    if (!r.ok) throw new Error(pollinationsHelp(r.status, (await r.text()).slice(0, 200)));
+    const blob = await r.blob();
+    if (!blob.type.startsWith('image/') || blob.size < 1000) {
+      throw new Error(
+        `A Pollinations nem képet adott vissza (${blob.type || 'ismeretlen típus'}, ${blob.size} bájt) — nem számít sikernek.`
+      );
+    }
+    return blobToDataUrl(blob);
+  }
+
+  if (pid === 'openai' || pid === 'together') {
+    if (!key) throw new Error('Nincs API-kulcs megadva — add meg a Beállításokban');
+    let r: Response;
+    try {
+      r = await fetch(P.base + '/images/generations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model, prompt: promptEn, n: 1 }),
+        signal,
+      });
+    } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') throw e;
+      throw new Error(netHelp(P.base || pid, e));
+    }
+    const txt = await r.text();
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${txt.slice(0, 250)}`);
+    let d: unknown;
+    try {
+      d = JSON.parse(txt);
+    } catch {
+      throw new Error('A képgenerátor válasza nem értelmezhető JSON — nem számít sikernek.');
+    }
+    return extractOpenAiImageDataUrl(d);
+  }
+
+  throw new Error(
+    `A(z) ${P.name} szolgáltatónál nincs bekötött képgeneráló útvonal — képteszthez válassz Google (banana/Imagen), Puter, Pollinations, OpenAI vagy Together képi modellt.`
+  );
+}
+
+/** Google képgenerálás helyes útvonalon: imagen-* → :predict,
+ *  banana (gemini-*-image) → generateContent + responseModalities IMAGE. */
+export async function generateGoogleImage(
+  model: string,
+  promptEn: string,
+  key: string,
+  signal?: AbortSignal
+): Promise<string> {
+  const base = PROVIDERS.google.base;
+  const route = googleImageRoute(model);
+  const url =
+    route === 'predict'
+      ? `${base}/models/${encodeURIComponent(model)}:predict`
+      : `${base}/models/${encodeURIComponent(model)}:generateContent`;
+  const body =
+    route === 'predict'
+      ? { instances: [{ prompt: promptEn }], parameters: { sampleCount: 1 } }
+      : {
+          contents: [{ role: 'user', parts: [{ text: promptEn }] }],
+          generationConfig: { responseModalities: ['IMAGE'] },
+        };
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') throw e;
+    throw new Error(netHelp(url, e));
+  }
+  const txt = await r.text();
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${txt.slice(0, 300)}`);
+  let d: unknown;
+  try {
+    d = JSON.parse(txt);
+  } catch {
+    throw new Error('A Google képi válasz nem értelmezhető JSON — nem számít sikernek.');
+  }
+  return route === 'predict' ? extractImagenDataUrl(d) : extractGoogleImageDataUrl(d);
+}
+
+/** Puter txt2img eredmény → dataURL. A Puter HTMLImageElement-et ad;
+ *  ha szöveg vagy más jön, őszinte hiba (nincs szöveges „kép-siker"). */
+export async function puterImageToDataUrl(r: unknown): Promise<string> {
+  const src =
+    typeof r === 'string'
+      ? r
+      : r && typeof r === 'object' && 'src' in r
+        ? String((r as { src: unknown }).src || '')
+        : '';
+  if (src.startsWith('data:image/')) return src;
+  if (/^https?:\/\//.test(src)) {
+    const resp = await fetch(src);
+    if (!resp.ok) throw new Error('A Puter kép letöltése nem sikerült (HTTP ' + resp.status + ')');
+    const blob = await resp.blob();
+    if (!blob.type.startsWith('image/') || blob.size < 1000) {
+      throw new Error('A Puter nem képet adott vissza — nem számít sikernek.');
+    }
+    return blobToDataUrl(blob);
+  }
+  throw new Error('A Puter txt2img nem képet adott vissza — nem számít sikernek.');
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((res, rej) => {
+    const reader = new FileReader();
+    reader.onload = () => res(String(reader.result));
+    reader.onerror = () => rej(new Error('A kép beolvasása nem sikerült'));
+    reader.readAsDataURL(blob);
+  });
 }

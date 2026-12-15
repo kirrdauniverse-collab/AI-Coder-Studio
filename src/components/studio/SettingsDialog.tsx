@@ -61,7 +61,13 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-zinc-950 border-zinc-800">
+      {/* Kulcsablak minden fölött: Radix-portal + maximális z-index (StoryAlive-rutin),
+          hogy sose nyíljon modellválasztó vagy más párbeszéd mögött */}
+      <DialogContent
+        className="max-w-2xl max-h-[85vh] overflow-y-auto bg-zinc-950 border-zinc-800"
+        style={{ zIndex: 2147483647 }}
+        data-key-dialog="true"
+      >
         <DialogHeader>
           <DialogTitle className="text-zinc-100">Beállítások</DialogTitle>
           <DialogDescription className="text-zinc-400 text-[12px]">

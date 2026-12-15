@@ -11,33 +11,31 @@ export interface ProviderDef {
   key: boolean;
   optKey?: boolean; // opcionális API-kulcs: nélküle is működik, kulccsal több modell/magasabb limitek
   keyHelp?: string; // hol szerezhető kulcs, mit ad
-  models: [string, string, string][]; // [azonosító, név, feladat: text|code|vision]
+  models: [string, string, string][]; // [azonosító, név, feladat: text|code|image|vision]
   dyn?: boolean; // a modelllista dinamikusan lekérdezhető
   maxTokens?: number; // kimeneti tokenlimit kérésenként (szolgáltató-képességhez igazítva)
 }
 
 export const PROVIDERS: Record<string, ProviderDef> = {
+  // 2026-12-15 élő ellenőrzés: a korábbi ingyenes azonosítók (deepseek-*:free,
+  // llama-3.3:free, gemma-3:free, claude-3.5-sonnet) már nincsenek a listában.
   openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['openrouter/free', 'Ingyenes automatikus router', 'text'],
-    ['deepseek/deepseek-chat-v3.1:free', 'DeepSeek V3.1 (ingyenes)', 'text'],
-    ['deepseek/deepseek-r1:free', 'DeepSeek R1 (ingyenes)', 'text'],
-    ['meta-llama/llama-3.3-70b-instruct:free', 'Llama 3.3 70B (ingyenes)', 'text'],
-    ['qwen/qwen3-235b-a22b:free', 'Qwen3 235B (ingyenes)', 'text'],
-    ['qwen/qwen-2.5-coder-32b-instruct:free', 'Qwen 2.5 Coder 32B (ingyenes)', 'code'],
-    ['mistralai/mistral-small-3.2-24b-instruct:free', 'Mistral Small 3.2 (ingyenes)', 'text'],
-    ['google/gemma-3-27b-it:free', 'Gemma 3 27B (ingyenes)', 'text'],
-    ['openai/gpt-4o-mini', 'GPT-4o Mini', 'text'],
-    ['anthropic/claude-3.5-sonnet', 'Claude 3.5 Sonnet', 'text'],
-    ['google/gemini-2.0-flash-001', 'Gemini 2.0 Flash', 'text'],
+    ['z-ai/glm-5.3:free', 'GLM-5.3 (ingyenes)', 'code'],
+    ['google/gemma-4-31b-it:free', 'Gemma 4 31B (ingyenes)', 'text'],
+    ['nvidia/nemotron-3-ultra-550b-a55b:free', 'Nemotron 3 Ultra (ingyenes)', 'text'],
+    ['liquid/lfm-3-1.7b:free', 'LFM 3 1.7B (ingyenes)', 'text'],
+    ['openai/gpt-4o-mini', 'GPT-4o Mini', 'vision'],
   ] },
+  // 2026-12-15 élő ellenőrzés (51 modell): devstral-medium-latest,
+  // mistral-large-latest és pixtral-large-latest már nincs a listában.
   mistral: { name: 'Mistral', base: 'https://api.mistral.ai/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['codestral-latest', 'Codestral', 'code'],
-    ['devstral-medium-latest', 'Devstral (kódügynök)', 'code'],
-    ['mistral-large-latest', 'Mistral Large 2', 'text'],
-    ['mistral-medium-latest', 'Mistral Medium', 'text'],
+    ['mistral-medium-latest', 'Mistral Medium', 'vision'],
     ['mistral-small-latest', 'Mistral Small', 'text'],
+    ['magistral-medium-latest', 'Magistral Medium (gondolkodó)', 'text'],
     ['magistral-small-latest', 'Magistral Small (gondolkodó)', 'text'],
-    ['pixtral-large-latest', 'Pixtral Large', 'vision'],
+    ['ministral-14b-latest', 'Ministral 14B', 'text'],
     ['ministral-8b-latest', 'Ministral 8B', 'text'],
   ] },
   openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', key: true, maxTokens: 8192, dyn: true, models: [
@@ -51,6 +49,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['o3', 'o3 (gondolkodó)', 'text'],
     ['o3-mini', 'o3 Mini (gondolkodó)', 'code'],
     ['o4-mini', 'o4 Mini (gondolkodó)', 'code'],
+    ['gpt-image-1', 'GPT Image 1', 'image'],
   ] },
   google: { name: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta', key: true, maxTokens: 8192, dyn: true, models: [
     ['gemini-2.5-pro', 'Gemini 2.5 Pro', 'text'],
@@ -60,8 +59,11 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['gemini-2.0-flash-lite', 'Gemini 2.0 Flash-Lite', 'text'],
     ['gemini-1.5-pro-latest', 'Gemini 1.5 Pro', 'text'],
     ['gemini-1.5-flash-latest', 'Gemini 1.5 Flash', 'text'],
+    ['gemini-2.5-flash-image', 'Gemini 2.5 Flash Image (banana)', 'image'],
+    ['gemini-3.1-flash-image', 'Gemini 3.1 Flash Image (banana)', 'image'],
+    ['gemini-robotics-er-2-preview', 'Gemini Robotics ER 2 (előnézet)', 'vision'],
   ] },
-  deepseek: { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', key: true, maxTokens: 8192, models: [
+  deepseek: { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['deepseek-chat', 'DeepSeek Chat (V3.1)', 'text'],
     ['deepseek-reasoner', 'DeepSeek R1 (gondolkodó)', 'text'],
   ] },
@@ -87,7 +89,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['glm-4-flash', 'GLM-4 Flash', 'text'],
     ['glm-4v-plus', 'GLM-4V Plus (látó)', 'vision'],
   ] },
-  kimi: { name: 'Kimi (Moonshot)', base: 'https://api.moonshot.cn/v1', key: true, maxTokens: 4096, models: [
+  kimi: { name: 'Kimi (Moonshot)', base: 'https://api.moonshot.cn/v1', key: true, maxTokens: 4096, dyn: true, models: [
     ['kimi-k2-0905-preview', 'Kimi K2', 'text'],
     ['moonshot-v1-8k', 'Moonshot 8k', 'text'],
     ['moonshot-v1-32k', 'Moonshot 32k', 'text'],
@@ -103,6 +105,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['Qwen/Qwen2.5-Coder-32B-Instruct', 'Qwen Coder 32B', 'code'],
     ['deepseek-ai/DeepSeek-V3', 'DeepSeek V3', 'text'],
     ['mistralai/Mixtral-8x7B-Instruct-v0.1', 'Mixtral 8x7B', 'text'],
+    ['black-forest-labs/FLUX.1-schnell', 'FLUX.1 Schnell (Together)', 'image'],
   ] },
   groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', key: true, maxTokens: 8192, dyn: true, models: [
     ['llama-3.3-70b-versatile', 'Llama 3.3 70B (Groq)', 'text'],
@@ -128,6 +131,8 @@ export const PROVIDERS: Record<string, ProviderDef> = {
     ['deepseek-reasoner', 'DeepSeek R1 (Puter)', 'text'],
     ['mistral-large-latest', 'Mistral Large (Puter)', 'text'],
     ['meta-llama/Llama-3.3-70B-Instruct', 'Llama 3.3 70B (Puter)', 'text'],
+    ['google/gemini-2.5-flash-image', 'Gemini 2.5 Flash Image (Puter, banana)', 'image'],
+    ['gpt-image-1', 'GPT Image 1 (Puter)', 'image'],
   ] },
   // 2026-12-15 élő ellenőrzés: a régi text.pollinations.ai névtelen
   // listáján már csak az openai-fast szerepelt, és az is 400-at adott
@@ -157,6 +162,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
       ['meta/llama-3.3-70b-instruct', 'Llama 3.3 70B (Pollinations)', 'text'],
       ['x-ai/grok-4.6', 'Grok 4.6 (Pollinations)', 'text'],
       ['minimax/minimax-m3', 'MiniMax M3 (Pollinations)', 'text'],
+      ['black-forest-labs/flux.1-schnell', 'FLUX.1 Schnell (Pollinations)', 'image'],
     ],
   },
   local: { name: 'Helyi modell (Ollama / LM Studio / GPT4All)', key: false, maxTokens: 8192, dyn: true, models: [] },

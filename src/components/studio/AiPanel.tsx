@@ -10,7 +10,8 @@ import { toast } from 'sonner';
 import { useStudio } from '@/lib/studio/store';
 import type { ChatAttachmentInput } from '@/lib/studio/store';
 import { GENRES, GENRE_LABELS, PROVIDERS } from '@/lib/studio/constants';
-import { testModel, puterSignIn, puterSignOut, puterUser } from '@/lib/studio/ai';
+import { testModelDetailed, puterSignIn, puterSignOut, puterUser } from '@/lib/studio/ai';
+import { CATEGORY_LABELS_HU, CATEGORY_TEST_LABELS_HU, classifyModel, type ModelCategory } from '@/lib/studio/model-select';
 import { loadKeys } from '@/lib/studio/storage';
 import { extractCode } from '@/lib/studio/preview';
 import { Button } from '@/components/ui/button';
@@ -41,7 +42,8 @@ const HELP = [
   { k: 'Pollinations', v: 'A szöveg/kódgeneráláshoz ingyenes API-kulcs kell (auth.pollinations.ai → Beállítások); kulcs nélkül a szolgáltató 401-et ad, a lista csak előnézet. Kulcs után a ⟳ a valós élő modelllistát hozza le. A képgenerálás kulcs nélkül is megy.' },
   { k: 'Puter (fiók)', v: 'API-kulcs nélküli AI közvetlen bejelentkezéssel: GPT, Claude, Gemini, DeepSeek és más modellek. A „Bejelentkezés Puterrel” gomb (itt vagy a Beállításokban) Puter felugró ablakban kér be — a felhasználás a Puter fiókodhoz kötődik.' },
   { k: '☆ Kedvenc', v: 'A megjelölt modellek ⭐ jellel előre sorolódnak, és a „Tartalék (kedvencek)” módban ezek lesznek a tartalékok sorban.' },
-  { k: 'Teszt / Kódteszt', v: 'Rövid próbahívás a kiválasztott modellel; az eredmény (✅ sikeres / ❌ sikertelen) a modell-listában látszik.' },
+  { k: 'Modellteszt', v: 'Kategória szerinti próbahívás: szöveg/kód modellnél rövid chat, látó modellnél valódi képbemenet, képi modellnél angol képprompttal valódi képgenerálás (csak valódi kép számít sikernek). Az eredmény (✅/❌) a modell-listában látszik.' },
+  { k: 'Modellkategóriák', v: 'A lista minden modellnél jelzi a kategóriát: [szöveg], [kód], [kép] vagy [látás]. A ⟳ élő listát kér le; ha az elbukik, a beépített statikus lista marad érvényben, és a hiba megjelenik.' },
   { k: 'Egyéni modell-azonosító', v: 'Olyan modell azonosító, ami nem szerepel a listában. A mellette lévő Megjegyzés mező jegyzetet fűz a modellhez (📝).' },
   { k: 'Tartalék (kedvencek)', v: 'Ha az elsődleges modell hibát dob, a kedvencekkel (⭐) próbálkozik sorban.' },
   { k: 'Auto-beillesztés', v: 'A válasz utolsó kódblokkja automatikusan a szerkesztőbe kerül (különben a „Kód beillesztése” gombbal teheted meg).' },
@@ -153,14 +155,16 @@ export default function AiPanel() {
     toast.info(`${n} fájl csatolva`);
   };
 
-  const doTest = async (codeTest: boolean) => {
+  const doTest = async (category: ModelCategory) => {
     if (testing) return;
     setTesting(true);
     const label = `${PROVIDERS[pid]?.name || pid} · ${model}`;
     try {
-      const out = await testModel(pid, model, codeTest);
+      const r = await testModelDetailed(pid, model, category);
       setTestResult(pid, model, true);
-      toast.success(`${label}: válaszolt — „${(out || '').slice(0, 60)}${out && out.length > 60 ? '…' : ''}”`);
+      toast.success(
+        `${label}: ${CATEGORY_TEST_LABELS_HU[category]} sikeres — „${(r.summary || '').slice(0, 80)}${r.summary && r.summary.length > 80 ? '…' : ''}”`
+      );
     } catch (e) {
       setTestResult(pid, model, false);
       toast.error(`${label}: ${e instanceof Error ? e.message : e}`);
@@ -190,6 +194,8 @@ export default function AiPanel() {
 
   const modelList = modelsOf(pid).slice();
   modelList.sort((a, b) => (infoOf(pid, b[0]).fav ? 1 : 0) - (infoOf(pid, a[0]).fav ? 1 : 0));
+  const modelCategory: ModelCategory =
+    modelList.find(([id]) => id === model)?.[2] || classifyModel(model);
 
   // Sikertelen válasz jelzése: ha az utolsó üzenet hibaüzenet (⚠️), ajánljuk
   // az Ismétlés gombot — így egy meghiúsult AI-válasz nem kell kihagyni.
@@ -239,7 +245,7 @@ export default function AiPanel() {
                 <SelectItem key={id} value={id} className="text-[11px]">
                   {info.fav ? '⭐ ' : ''}
                   {name}
-                  {task ? ` [${task}]` : ''}
+                  {task ? ` [${CATEGORY_LABELS_HU[task as ModelCategory] || task}]` : ''}
                   {marks}
                 </SelectItem>
               );
@@ -326,12 +332,27 @@ export default function AiPanel() {
           Auto-beillesztés
         </label>
         <div className="flex-1" />
-        <Button variant="outline" size="sm" className="h-6 text-[11px] px-2 border-zinc-700 text-zinc-300" disabled={testing} onClick={() => doTest(false)} title="Rövid próbahívás a modellel">
-          <FlaskConical className="size-3 mr-1" /> {testing ? 'Fut…' : 'Teszt'}
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-6 text-[11px] px-2 border-zinc-700 text-zinc-300"
+          disabled={testing}
+          onClick={() => doTest(modelCategory)}
+          title={
+            modelCategory === 'image'
+              ? 'Valódi képgenerálás angol prompttal — csak valódi kép számít sikernek'
+              : modelCategory === 'vision'
+                ? 'Valódi képbemenettel teszteli a látó modellt'
+                : 'Rövid próbahívás a kiválasztott modellel'
+          }
+        >
+          <FlaskConical className="size-3 mr-1" /> {testing ? 'Fut…' : CATEGORY_TEST_LABELS_HU[modelCategory]}
         </Button>
-        <Button variant="outline" size="sm" className="h-6 text-[11px] px-2 border-zinc-700 text-zinc-300" disabled={testing} onClick={() => doTest(true)} title="Rövid kódírási próba a modellel">
-          <Code2 className="size-3 mr-1" /> Kódteszt
-        </Button>
+        {(modelCategory === 'text' || modelCategory === 'vision') && (
+          <Button variant="outline" size="sm" className="h-6 text-[11px] px-2 border-zinc-700 text-zinc-300" disabled={testing} onClick={() => doTest('code')} title="Rövid kódírási próba a modellel">
+            <Code2 className="size-3 mr-1" /> Kódteszt
+          </Button>
+        )}
       </div>
 
       {/* Súgó blokk */}
