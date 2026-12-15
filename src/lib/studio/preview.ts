@@ -119,16 +119,45 @@ function inlineSiblings(html: string, files: ProjectFile[]): string {
   return out;
 }
 
+/* Asszet-hivatkozások beágyazása (2. kör, 1. tétel).
+ * A kód `assets/<név>`, `asset://<név>` vagy `{{asset:<név>}}` formában
+ * hivatkozhat a projekt asszeteire. Előnézetben és egyfájlos exportban
+ * ezek dataURL-re cserélődnek (srcDoc-ban nincs külön fájl), ZIP-exportban
+ * a hivatkozás változatlan marad, mert ott az assets/ mappa valódi fájlokat
+ * tartalmaz. Emellett `window.KS_ASSETS` térkép is elérhető név → dataURL. */
+export function embedAssets(code: string, p: Project): string {
+  let out = code;
+  for (const a of p.assets || []) {
+    if (!a.data) continue;
+    const esc = a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(?:assets/|asset://|\\{\\{asset:)${esc}(?:\\}\\})?`, 'g'), a.data);
+  }
+  return out;
+}
+
+export function assetMapScript(p: Project): string {
+  const map: Record<string, string> = {};
+  for (const a of p.assets || []) if (a.data) map[a.name] = a.data;
+  if (!Object.keys(map).length) return '';
+  const json = JSON.stringify(map).replace(/<\//g, '<\\/');
+  return `<script>window.KS_ASSETS=${json};<\/script>`;
+}
+
 export function previewDoc(p: Project): string | null {
   const main = p.files.find((f) => f.id === p.activeFileId) || p.files[0];
   if (!main) return null;
   const r = LANGS[main.lang].runner;
   const others = p.files.filter((f) => f.id !== main.id);
-  if (r === 'html') return htmlDoc(inlineSiblings(main.code, others));
-  if (r === 'js') return jsDoc(main.code);
-  if (r === 'ts') return babelDoc(main.code, 'ts');
-  if (r === 'react') return babelDoc(main.code, 'react');
-  if (r === 'css') return cssDoc(main.code);
+  const code = embedAssets(main.code, p);
+  if (r === 'html') {
+    const doc = htmlDoc(inlineSiblings(code, others.map((f) => ({ ...f, code: embedAssets(f.code, p) }))));
+    const map = assetMapScript(p);
+    return map ? doc.replace(/<script>/, map + '<script>') : doc;
+  }
+  if (r === 'js') return jsDoc(code);
+  if (r === 'ts') return babelDoc(code, 'ts');
+  if (r === 'react') return babelDoc(code, 'react');
+  if (r === 'css') return cssDoc(code);
   return null;
 }
 
