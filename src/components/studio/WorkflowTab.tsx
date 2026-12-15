@@ -149,8 +149,19 @@ export default function WorkflowTab() {
               placeholder="Mit csináljon a modell ebben a lépésben? (pl. Tervezd meg a játék menetét, még kód nélkül)"
             />
             <div className="flex gap-1.5 mt-1.5">
+              <Select value={s.kind || 'text'} onValueChange={(v) => st.wfUpdStep(s.id, 'kind', v)}>
+                <SelectTrigger className="h-7 text-[11px] w-[118px] bg-zinc-950 border-zinc-700" title="Lépéstípus: szöveg, kód, képgenerálás vagy hangszintézis">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="text" className="text-[11px]">📝 Szöveg</SelectItem>
+                  <SelectItem value="code" className="text-[11px]">💻 Kód</SelectItem>
+                  <SelectItem value="image" className="text-[11px]">🖼️ Kép</SelectItem>
+                  <SelectItem value="sound" className="text-[11px]">🔊 Hang</SelectItem>
+                </SelectContent>
+              </Select>
               <Select value={s.pid} onValueChange={(v) => st.wfSetStepProvider(s.id, v)}>
-                <SelectTrigger className="h-7 text-[11px] w-[46%] bg-zinc-950 border-zinc-700" title="A lépés szolgáltatója">
+                <SelectTrigger className="h-7 text-[11px] w-[38%] bg-zinc-950 border-zinc-700" title="A lépés szolgáltatója">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -176,6 +187,15 @@ export default function WorkflowTab() {
               </Select>
             </div>
             {s.meta && <div className="text-[10px] text-zinc-500 mt-1">{s.meta}</div>}
+            {s.check && s.check.errors.length > 0 && (
+              <div className="text-[10.5px] text-amber-300 mt-1">⚠️ Ellenőrzés: {s.check.errors.length} hiba maradt ({s.check.rounds} javítókör után)</div>
+            )}
+            {s.structured != null && (
+              <details className="mt-1">
+                <summary className="text-[10.5px] text-emerald-300 cursor-pointer">🧩 Strukturált kimenet (validált JSON)</summary>
+                <pre className="p-2 mt-1 bg-zinc-950 border border-zinc-800 rounded text-[10px] font-mono text-zinc-300 max-h-36 overflow-auto whitespace-pre-wrap">{JSON.stringify(s.structured, null, 2)}</pre>
+              </details>
+            )}
             {s.result && (
               <div className="mt-2">
                 <pre className="p-2 bg-zinc-950 border border-zinc-800 rounded text-[10.5px] font-mono text-zinc-300 max-h-44 overflow-auto whitespace-pre-wrap break-words">

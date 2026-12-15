@@ -114,8 +114,8 @@ test('assetLimitError: egyedi és összesített korlát', () => {
   expect(assetLimitError([], 1000)).toBe(null);
   expect(assetLimitError([], MAX_ASSET_BYTES + 1)).toContain('túl nagy');
   const many = [
-    { id: 'a', name: 'a.png', type: 'image' as const, data: '', size: 1400 * 1024 },
-    { id: 'b', name: 'b.png', type: 'image' as const, data: '', size: 1400 * 1024 },
+    { id: 'a', name: 'a.png', type: 'image' as const, data: '', size: 7 * 1024 * 1024 },
+    { id: 'b', name: 'b.png', type: 'image' as const, data: '', size: 7 * 1024 * 1024 },
   ];
-  expect(assetLimitError(many, 1400 * 1024)).toContain('megtöltenék');
+  expect(assetLimitError(many, 3 * 1024 * 1024)).toContain('megtöltenék');
 });

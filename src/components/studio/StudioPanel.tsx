@@ -9,6 +9,7 @@ import { useRef } from 'react';
 import { useStudio } from '@/lib/studio/store';
 import { LIB } from '@/lib/studio/constants';
 import { assetLimitError, downloadText } from '@/lib/studio/exporters';
+import { STARTER_ASSETS } from '@/lib/studio/asset-library';
 import WorkflowTab from './WorkflowTab';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -107,7 +108,17 @@ export default function StudioPanel() {
             <Button size="sm" variant="outline" className="h-7 text-[11px] border-zinc-700 text-zinc-300" onClick={() => fileRef.current?.click()}>
               <Upload className="size-3.5 mr-1" /> Fájl feltöltése
             </Button>
-            <div className="text-[10.5px] text-zinc-500">Képek, hangok, JSON-ek — az aktuális projektbe kerülnek</div>
+            <div className="text-[10.5px] text-zinc-500">Képek, hangok, JSON-ek — az aktuális projektbe kerülnek. A kódban <code>assets/&lt;fájlnév&gt;</code> hivatkozással érhetők el; az adat IndexedDB-ben tárolódik.</div>
+            <div className="border border-zinc-800 rounded-lg p-2 bg-zinc-900/50">
+              <div className="text-[11px] text-zinc-300 font-semibold mb-1">📚 Beépített készlet (CC0, szabadon használható)</div>
+              <div className="flex flex-wrap gap-1.5">
+                {STARTER_ASSETS.map((d) => (
+                  <Button key={d.name} size="sm" variant="outline" className="h-6 text-[10.5px] px-2 border-zinc-700 text-zinc-300" title={d.name + ' hozzáadása a projekthez'} onClick={() => { st.addAsset(d.make()); }}>
+                    <Plus className="size-3 mr-1" /> {d.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
             {project.assets.length === 0 ? (
               <div className="text-[11px] text-zinc-600 border border-dashed border-zinc-800 rounded-lg p-4 text-center">Nincsenek asszetek. Töltsd fel a gombbal.</div>
             ) : (
@@ -125,9 +136,15 @@ export default function StudioPanel() {
                     </div>
                     <div className="text-[9.5px] text-zinc-300 truncate" title={a.name}>{a.name}</div>
                     <div className="text-[9px] text-zinc-500">{a.type}{a.size ? ` · ${Math.round(a.size / 1024)} KB` : ''}</div>
+                    <div className="text-[8.5px] text-zinc-600 truncate" title={(a.source || '') + ' — ' + (a.licence || '')}>{a.licence || 'licenc nincs rögzítve'}</div>
+                    {a.type === 'audio' && a.data && <audio controls src={a.data} className="w-full h-6 mt-1" />}
+                    {!a.data && <div className="text-[8.5px] text-amber-400">adat betöltése… / hiányzik</div>}
                     <div className="flex gap-1 mt-1">
                       <Button variant="ghost" size="icon" className="size-5 text-zinc-500 hover:text-rose-300" title="Törlés" onClick={() => st.delAsset(a.id)}>
                         <X className="size-3" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="size-5 text-zinc-500 hover:text-emerald-300" title="Hivatkozás beszúrása a kódba (assets/név)" onClick={() => insertIntoEditor(a.type === 'image' ? `<img src="assets/${a.name}" alt="${a.name}" />` : a.type === 'audio' ? `<audio controls src="assets/${a.name}"></audio>` : `assets/${a.name}`)}>
+                        <CornerDownLeft className="size-3" />
                       </Button>
                       {a.type !== 'image' && a.type !== 'audio' && (
                         <Button variant="ghost" size="icon" className="size-5 text-zinc-500 hover:text-emerald-300" title="Letöltés" onClick={() => downloadText(a.data, a.name)}>
