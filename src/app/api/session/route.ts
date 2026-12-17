@@ -31,6 +31,7 @@ import {
   originAllowed,
   sessionFilePath,
 } from '@/lib/studio/session-guard';
+import { redactSecretValue } from '@/lib/studio/key-redaction';
 
 const FILE = sessionFilePath(process.env, os.homedir());
 const LEGACY_FILE = legacySessionFilePath(process.cwd());
@@ -85,7 +86,7 @@ export async function GET(req: Request) {
     const raw = await fs.readFile(FILE, 'utf-8').catch(() => fs.readFile(LEGACY_FILE, 'utf-8'));
     const d = JSON.parse(raw);
     return NextResponse.json({
-      projects: d.projects || [],
+      projects: redactSecretValue(d.projects || []),
       activeId: d.activeId || '',
       savedAt: d.savedAt || null,
     });
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
 
   // Minimális szerkezeti validáció: csak érvényes alakú projekteket mentünk,
   // a sérült bejegyzések kiszűrésre kerülnek (a mentés többi része megmarad).
-  const projects = (body.projects as unknown[]).filter(
+  const projects = redactSecretValue(body.projects as unknown[]).filter(
     (p): p is Record<string, unknown> =>
       !!p &&
       typeof p === 'object' &&

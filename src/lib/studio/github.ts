@@ -5,6 +5,7 @@
  * -letöltés (pull) egy tetszőleges mappára. */
 
 import { loadJSON, loadKeys, saveJSON } from './storage';
+import { redactSecrets } from './key-redaction';
 
 export interface GhCfg {
   owner: string;
@@ -113,7 +114,7 @@ export async function ghPushFiles(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: message + ' — ' + f.path,
-        content: b64of(f.content),
+        content: b64of(redactSecrets(f.content, [token, ...Object.values(loadKeys())])),
         branch: cfg.branch || 'main',
         ...(sha ? { sha } : {}),
       }),

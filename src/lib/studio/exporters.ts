@@ -7,7 +7,8 @@ import { LANGS } from './constants';
 import type { Asset, LangKey, Project } from './types';
 import { previewDoc } from './preview';
 import { LANG_MAP } from './preview';
-import { loadServerPin, saveServerPin } from './storage';
+import { loadKeys, loadServerPin, saveServerPin } from './storage';
+import { redactSecrets, redactSecretValue } from './key-redaction';
 import { assetManifest, licenceListText } from './asset-library';
 
 export function downloadBlob(blob: Blob, name: string): void {
@@ -19,7 +20,7 @@ export function downloadBlob(blob: Blob, name: string): void {
 }
 
 export function downloadText(text: string, name: string, mime = 'text/plain'): void {
-  downloadBlob(new Blob([text], { type: mime + ';charset=utf-8' }), name);
+  downloadBlob(new Blob([redactSecrets(text, Object.values(loadKeys()))], { type: mime + ';charset=utf-8' }), name);
 }
 
 const MIME: Record<string, string> = {
@@ -109,7 +110,8 @@ function assetFileName(a: Asset, used: Set<string>): string {
 /** A projekt ZIP-je: fájlok + asszetek (assets/ mappa) + meta.
  *  Korábban az asszetek kimaradtak az exportból, és sima exporttal
  *  elvesztek a feltöltött képek/hangok. (1. kör, 6. tétel) */
-export async function buildProjectZip(p: Project): Promise<JSZip> {
+export async function buildProjectZip(pIn: Project): Promise<JSZip> {
+  const p = redactSecretValue(pIn, Object.values(loadKeys()));
   const zip = new JSZip();
   for (const f of p.files) {
     const ext = extOf(f);
@@ -276,7 +278,8 @@ Ez a csomag a Kódstúdió-ból exportált, kész alkalmazás **Windows-telepít
 
 // Összeállítja a projekt futtatható, egyfájlos HTML-jét (az előnézeti motorral),
 // hogy az Electron ablak és a telepítő ugyanezt töltse be.
-function assembleAppHtml(p: Project): string {
+function assembleAppHtml(pIn: Project): string {
+  const p = redactSecretValue(pIn, Object.values(loadKeys()));
   const doc = previewDoc(p);
   if (doc) return doc;
   // Python/szöveg projektek: olvasható kódlap
@@ -341,7 +344,7 @@ export async function saveSessionToServer(payload: {
     const r = await sessionFetch('/api/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(redactSecretValue(payload, Object.values(loadKeys()))),
     });
     const d = (await r.json()) as SessionResult;
     return d;

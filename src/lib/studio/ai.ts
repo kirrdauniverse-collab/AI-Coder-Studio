@@ -196,17 +196,40 @@ function puterGlobal(): PuterGlobal {
   return (window as unknown as { puter?: PuterGlobal }).puter || {};
 }
 
+let puterLoadPromise: Promise<PuterGlobal> | null = null;
+
 async function ensurePuterReady(): Promise<PuterGlobal> {
-  await loadScript('https://js.puter.com/v2/');
-  const p = puterGlobal();
-  if (!p.ai?.chat) throw new Error('A Puter.js nem töltődött be');
-  return p;
+  const existing = puterGlobal();
+  if (existing.ai?.chat) return existing;
+  if (!puterLoadPromise) {
+    /* A Puter SDK harmadik féltől származó szkript, amely az app originjén
+     * fut, ezért technikailag hozzáférhet a localStorage-hoz. Csak kifejezett
+     * felhasználói műveletre és megerősítés után töltjük be; a Beállítások
+     * megnyitása önmagában nem indíthatja el. */
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      const ok = window.confirm(
+        'A Puter külső szkriptje az alkalmazás oldalán fut, ezért hozzáférhet a böngészőben tárolt API-kulcsokhoz is. Csak akkor folytasd, ha megbízol a Puterben. Betöltsük?'
+      );
+      if (!ok) throw new Error('A Puter betöltését nem engedélyezted');
+    }
+    puterLoadPromise = loadScript('https://js.puter.com/v2/')
+      .then(() => {
+        const p = puterGlobal();
+        if (!p.ai?.chat) throw new Error('A Puter.js nem töltődött be');
+        return p;
+      })
+      .catch((e) => {
+        puterLoadPromise = null;
+        throw e;
+      });
+  }
+  return puterLoadPromise;
 }
 
 // Bejelentkezés állapota és funkciói a Beállításoknak és az AI-panelnek
 export async function puterSignedIn(): Promise<boolean> {
   try {
-    await ensurePuterReady();
+    /* Állapotlekérdezés nem tölthet be külső szkriptet. */
     return !!puterGlobal().auth?.isSignedIn?.();
   } catch {
     return false;
@@ -230,7 +253,8 @@ export async function puterSignOut(): Promise<void> {
 
 export async function puterUser(): Promise<string> {
   try {
-    const p = await ensurePuterReady();
+    /* Állapotlekérdezés nem tölthet be külső szkriptet. */
+    const p = puterGlobal();
     if (!p.auth?.isSignedIn?.()) return '';
     const u = p.auth?.getUser ? await p.auth.getUser() : undefined;
     return u?.username || u?.email || 'bejelentkezve';

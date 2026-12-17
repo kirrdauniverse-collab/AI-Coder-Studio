@@ -59,3 +59,17 @@ tool-results/
 /db/
 /upload/
 dev.pid
+# Kulcsok és helyi titkok — soha nem kerülhetnek repóba
+!.env.example
+/config/
+**/ai_config.json
+*apikey*
+*api-key*
+*secret*
+*credential*
+.github-token*
+*.key
+*.p12
+*.pfx
+.kodstudio/
+studio-session.json
