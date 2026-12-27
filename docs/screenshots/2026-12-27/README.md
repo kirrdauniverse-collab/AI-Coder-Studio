@@ -10,4 +10,6 @@ A hét új sablont headless Chromiumban nyitottam meg, és a fő játékmenetet 
 - `bujocska-gyozes.png` és `bujocska-mobile.png`: öt kört túlélő győzelem.
 - `szamharc-fps-gyozes.png` és `szamharc-fps-mobile.png`: húsz számcélponttal elért győzelem.
 
-A telefonos képek 390×844-es nézetben készültek. A próba ideiglenes Playwright/Chromium telepítéssel futott; a repó függőségei nem változtak. A sablonok offline HTML-fájlok, külső hálózati hivatkozás nélkül.
+A telefonos képek 390×844-es nézetben készültek. A `*-touch.png` fájlok és a `touch-report.json` egy külön, touch-képes Chromium-contextben készült érintéses próbát mutat: mind a hét sablonban működött az érintéses művelet, a két kaland és a bújócska érintéssel is győzelmet ért el, az FPS-ben pedig érintéses lövés talált el célpontot.
+
+A próbák ideiglenes Playwright/Chromium telepítéssel futottak; a repó függőségei nem változtak. A sablonok offline HTML-fájlok, külső hálózati hivatkozás nélkül.

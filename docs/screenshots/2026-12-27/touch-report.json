@@ -1,0 +1,25 @@
+{
+  "gazdasag": {
+    "touch": "termelés működik"
+  },
+  "horgasz": {
+    "touch": "dobás működik"
+  },
+  "grafikus-kaland": {
+    "touch": "győzelem érintéssel"
+  },
+  "szoveges-kaland": {
+    "touch": "győzelem érintéssel"
+  },
+  "puzzle": {
+    "touch": "érintéses lépés működik"
+  },
+  "bujocska": {
+    "touch": "érintéses lépés működik"
+  },
+  "szamharc-fps": {
+    "touch": "érintéses lövés működik",
+    "ammo": 11,
+    "kills": 1
+  }
+}

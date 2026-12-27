@@ -31,6 +31,10 @@ Eredmény: 64 sablon, asztali és mobilos képernyőképek
 - Asztali és 390×844-es telefonos képernyőképek:
   docs/screenshots/2026-12-27/ — a részletek a README.md-ben és
   a report.json-ban olvashatók.
+- Külön touch-képes Chromium-próba is készült: mind a hét
+  sablonban működött az érintéses művelet; a kalandok és a
+  bújócska érintéssel is győzelmet értek el, az FPS-ben pedig
+  érintéses lövés talált el (`touch-report.json`).
 
 3) TESZTEK — MIND LEFUTTATVA (2026-12-27)
 ------------------------------------------------------------
