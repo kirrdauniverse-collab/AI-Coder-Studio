@@ -1,5 +1,48 @@
 ════════════════════════════════════════════════════════════════════
 KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
+Verzió: 2026-12-27 — hét új játéksablon és headless játékpróba
+Alap: az előző 2026-12-27-i benchmark-frissítés
+Eredmény: 64 sablon, asztali és mobilos képernyőképek
+════════════════════════════════════════════════════════════════════
+
+1) ÚJ SABLONOK
+------------------------------------------------------------
+- gazdasag: 10 napos gyárszimulátor termeléssel, eladással,
+  bérléssel, fejlesztéssel, csőd- és győzelmi feltétellel.
+- horgasz: rajzolt tó, mozgó halak, dobás–húzás mechanika,
+  5 hal 10 csaliból, győzelem és csalihiányos vereség.
+- grafikus-kaland: kert–ház–pince kattintható kaland kulccsal,
+  lámpával, 90 másodperces idővel és győzelmi állapottal.
+- szoveges-kaland: választásos kastély-kaland térképpel,
+  amulettel, életekkel és kijárattal.
+- puzzle: biztosan megoldható 4×4-es csúsztató kirakós,
+  250 lépéses korláttal, nyilakkal és érintéssel.
+- bujocska: négy szobás bújócska öt körrel és három élettel.
+- szamharc-fps: nem explicit akció-FPS számcélpontokkal,
+  kereszttel, lőszerrel, visszarúgással és győzelemmel.
+
+2) BÖNGŐS BIZONYÍTÁS
+------------------------------------------------------------
+- Headless Chromiumban mind a hét sablon elindult konzolhiba nélkül.
+- A grafikus és szöveges kaland, a bújócska és az FPS győzelmet
+  ért el a fő játékmenet automatizált végigpróbáján.
+- A gazdaság, a horgász és a puzzle fő műveletei állapotváltozást
+  produkáltak; a puzzle szabályos lépést hajtott végre.
+- Asztali és 390×844-es telefonos képernyőképek:
+  docs/screenshots/2026-12-27/ — a részletek a README.md-ben és
+  a report.json-ban olvashatók.
+
+3) TESZTEK — MIND LEFUTTATVA (2026-12-27)
+------------------------------------------------------------
+- bun test: 166/166 egységteszt zöld (17 fájl).
+- bunx tsc --noEmit: 0 hiba.
+- bun run lint: 0 hiba.
+- bun scripts/check-templates.mts: 64 sablon rendben, 1 figyelmeztetés
+  (toltokep: nem látszik külön vezérlés).
+- bun run build: sikeres.
+
+════════════════════════════════════════════════════════════════════
+KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
 Verzió: 2026-12-27 — strukturált játszhatósági terv és benchmark-ellenőrzések
 Alap: fix/kulcs-szivargas-2026-12-17 (9488111) + main tájékoztatók
 Eredmény: részletesebb AI-terv, mobilos és ugrássegéd-ellenőrzés,
