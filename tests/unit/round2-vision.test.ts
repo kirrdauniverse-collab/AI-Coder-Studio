@@ -55,6 +55,16 @@ describe('strukturált kimenetek', () => {
     expect(d?.tipus).toBe('terv');
     expect(structuredSummary(d)).toContain('Style bible: pixel art');
   });
+  test('terv játszhatósági mezői a kontextusban is megjelennek', () => {
+    const d = parseStructured(
+      '```json\n{"tipus":"terv","cel":"Platformer","mechanika":"ugrás és ütközés","palyak":["első"],"ellensegek":["goomba"],"gyozes":"cél","vereseg":"élet nulla","eszkozlista":["hős.png"],"hanglista":["ugras.wav"],"jatekos_terv":{"billentyuzet":"nyilak","erintes":"gombok","ugras_magassag":"változó"}}\n```',
+    );
+    expect(d?.tipus).toBe('terv');
+    const summary = structuredSummary(d);
+    expect(summary).toContain('Mechanika: ugrás és ütközés');
+    expect(summary).toContain('billentyűzet — nyilak');
+    expect(summary).toContain('Ugrás: változó');
+  });
   test('paletta hex-validálás: hibás hex elutasítva', () => {
     expect(parseStructured('{"tipus":"paletta","szinek":[{"nev":"x","hex":"piros"}]}')).toBe(null);
     const ok = parseStructured('{"tipus":"paletta","szinek":[{"nev":"háttér","hex":"#101828"}],"stilus_bible":"sötét neon"}');

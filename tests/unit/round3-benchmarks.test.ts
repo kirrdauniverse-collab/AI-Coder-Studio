@@ -37,11 +37,11 @@ describe('benchmark definíciók', () => {
 
   test('elfogadási listák a mércét fedik', () => {
     const doom = benchmarkById('doom-fps').acceptance.map((a) => a.id);
-    for (const id of ['textured-walls-floor', 'doors', 'animated-enemies', 'weapon-recoil', 'hud-health-ammo', 'sounds', 'completable-level', 'no-missing-assets', 'no-console-errors']) {
+    for (const id of ['textured-walls-floor', 'doors', 'animated-enemies', 'weapon-recoil', 'hud-health-ammo', 'sounds', 'completable-level', 'no-missing-assets', 'no-console-errors', 'mobile-controls']) {
       expect(doom).toContain(id);
     }
     const mario = benchmarkById('mario-platformer').acceptance.map((a) => a.id);
-    for (const id of ['tile-level', 'parallax', 'animated-hero-enemies', 'jump-physics', 'coins-blocks', 'long-or-multi-level', 'sounds-music', 'goal']) {
+    for (const id of ['tile-level', 'parallax', 'animated-hero-enemies', 'jump-physics', 'coins-blocks', 'long-or-multi-level', 'sounds-music', 'goal', 'mobile-controls']) {
       expect(mario).toContain(id);
     }
     for (const def of BENCHMARKS) {
@@ -68,6 +68,23 @@ describe('stub-futás és validálás', () => {
       // Őszinte figyelmeztetés: a regex csak füstjelzés.
       expect(v.warnings.join(' ')).toContain('füstjelzés');
     }
+  });
+
+  test('hiányos játszhatósági terv külön jelzést kap', () => {
+    const def = benchmarkById('mario-platformer');
+    const stub = stubBenchmarkRun(def);
+    const incomplete = stub.planText
+      .replace('"jatekos_terv":', '"jatekos_terv_kimaradt":')
+      .replace('"palyak":', '"palyak_kimaradtak":');
+    const v = validateBenchmarkOutput(def, {
+      planText: incomplete,
+      code: stub.code,
+      assetNames: stub.assetNames,
+      manifestRoles: stub.manifestRoles,
+    });
+    expect(v.failed).toContain('plan-playability');
+    expect(v.failed).toContain('plan-levels');
+    expect(v.warnings.join(' ')).toContain('billentyűzetes és érintéses');
   });
 
   test('a stub spec-szövegek a meglévő parserekkel olvashatók', () => {

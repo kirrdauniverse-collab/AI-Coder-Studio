@@ -1,5 +1,57 @@
 ════════════════════════════════════════════════════════════════════
 KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
+Verzió: 2026-12-27 — strukturált játszhatósági terv és benchmark-ellenőrzések
+Alap: fix/kulcs-szivargas-2026-12-17 (9488111) + main tájékoztatók
+Eredmény: részletesebb AI-terv, mobilos és ugrássegéd-ellenőrzés,
+pontosabb sablonellenőrzés
+════════════════════════════════════════════════════════════════════
+
+1) STRUKTURÁLT TERV ÉS JÁTSZHATÓSÁG
+------------------------------------------------------------
+- A terv JSON-sémája opcionálisan rögzíti a mechanikát, pályákat,
+  ellenségeket, jutalmakat, győzelem/vereség feltételeit, eszköz- és
+  hanglistát, kódmodulokat, mentést, elfogadási listát és a
+  jatekos_terv részleteit (billentyűzet, érintés, sebesség, ugrás stb.).
+- A DOOM- és Mario-benchmark promptja most ezt a részletes sémát kéri,
+  és a style bible-ben a fényirányt, körvonalat, nézőpontot,
+  részletességet, háttérrétegeket, szereplőarányokat és felületet is.
+- A korábbi rövid JSON-utasítás nem írja felül a már részletes
+  benchmarkpromptot; a kontextus-összefoglaló az új mezőket is tartalmazza.
+- A benchmark-validátor külön jelzi, ha a tervből hiányzik a mechanika,
+  pálya, ellenség, győzelem/vereség, játszhatósági terv, eszköz/hanglista
+  vagy elfogadási lista.
+
+2) SMOKE- ÉS SABLONELLENŐRZÉS
+------------------------------------------------------------
+- Az új touch-controls ellenőrzés jelzi a mobilos érintés/pointer
+  vezérlést; hiánya figyelmeztetés, a telefonos próba továbbra is kell.
+- A platformer jump-assist ellenőrzés külön nézi a coyote time-t,
+  ugráspuffert és változó ugrásmagasságot; az ugrásérzet marad kézi pont.
+- Mindkét benchmark elfogadási listájába bekerült a mobilos kezelés.
+- A sablonellenőrző kötelezően kéri a viewport meta taget, figyelmeztet
+  a látható vezérlés hiányára, és helyesen számozza az alap/kiegészítő
+  sablonokat (19 + 38 = 57).
+
+3) TESZTEK — MIND LEFUTTATVA (2026-12-27)
+------------------------------------------------------------
+- bun test: 163/163 egységteszt zöld (16 fájl).
+- bunx tsc --noEmit: 0 hiba.
+- bun run lint: 0 hiba.
+- bun scripts/check-templates.mts: 57 sablon rendben, 1 figyelmeztetés
+  (toltokep: nem látszik külön vezérlés).
+- bun run build: sikeres.
+- Loopback-only dev szerver: a főoldal HTTP 200 választ adott.
+
+4) ISMERT KORLÁTOK
+------------------------------------------------------------
+- Élő AI-os DOOM/Mario benchmark, valódi játékmeneti próba és
+  asztali/telefonos képernyőkép ezúttal nem készült; ezekhez a
+  felhasználó helyi kulcsai és böngészős próba szükségesek.
+- Az új ellenőrzések statikus füstjelek, nem bizonyítják a játék
+  élvezetességét vagy a DOOM/Mario-szint elérését.
+
+════════════════════════════════════════════════════════════════════
+KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
 Verzió: 2026-11-13 — "Stabil alap" kiadás (audit-javítások, 0.3.0)
 Alap: 4 külső AI-review (GROK, Mistral, ChatGPT, Claude) auditja
       alapján — minden megállapítás forráskódban ellenőrizve volt.
