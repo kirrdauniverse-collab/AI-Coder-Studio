@@ -1,0 +1,28 @@
+{
+  "gazdasag": {
+    "money": 510,
+    "day": 2
+  },
+  "horgasz": {
+    "bait": 9,
+    "caught": 0
+  },
+  "grafikus-kaland": {
+    "win": true
+  },
+  "szoveges-kaland": {
+    "win": true
+  },
+  "puzzle": {
+    "legalMove": true,
+    "tilesBefore": 16
+  },
+  "bujocska": {
+    "win": true
+  },
+  "szamharc-fps": {
+    "kills": 20,
+    "health": 100,
+    "msg": "Győzelem! Húsz célpontot semmisítettél meg."
+  }
+}

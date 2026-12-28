@@ -97,7 +97,9 @@ describe('strukturált utasítás csak szöveglépésre', () => {
   test('terv- és paletta-lépés továbbra is kap strukturált utasítást', () => {
     const def = benchmarkById('mario-platformer');
     expect(structuredInstruction('Terv: ' + def.workflowSteps[0].prompt, 'text')).toContain('"tipus":"terv"');
+    expect(structuredInstruction(def.workflowSteps[0].prompt, 'text')).toContain('jatekos_terv');
     expect(structuredInstruction('Paletta: ' + def.workflowSteps[1].prompt, 'text')).toContain('"tipus":"paletta"');
+    expect(structuredInstruction(def.workflowSteps[1].prompt, 'text')).toContain('fényirányt');
     // kind nélkül (régi hívók) a kulcsszavas felismerés marad
     expect(structuredInstruction('Készíts palettát')).toContain('"tipus":"paletta"');
   });

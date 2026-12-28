@@ -1,5 +1,156 @@
 ════════════════════════════════════════════════════════════════════
 KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
+Verzió: 2026-12-28 — gazdasági megnyerhetőség, tervmegőrzés és 3D számháború
+Alap: a 2026-12-27-i #1-es draft pull request ága
+Eredmény: gazdasági és workflow-javítás, valamint 3D számháború, 180 zöld teszt
+════════════════════════════════════════════════════════════════════
+
+1) GAZDASÁGI SZIMULÁTOR MEGNYERHETŐSÉGE
+------------------------------------------------------------
+- A győzelmi cél 5000-ről 3000 pénzre csökkent, mert a korábbi
+  szabályok mellett legfeljebb 4614 pénz volt elérhető.
+- Automatizált teszt bizonyítja, hogy jó játék 3336, maximális
+  piacon 4614 pénzzel győz; eladás nélkül 800 pénzzel veszít,
+  rossz bérlési/fejlesztési döntésekkel pedig csőd vagy vereség.
+- Valódi headless játékpróba is készült a sablon gombjaival;
+  a győzelmi és vereségi képernyőkép a docs/screenshots/2026-12-28/
+  mappában található.
+
+2) JÁTSZHATÓSÁGI TERV MEGŐRZÉSE
+------------------------------------------------------------
+- A workflow-összefoglaló most a vezérlést, mozgást, ugrást,
+  ütközéseket, kamerát, ellenségviselkedést, jutalmazást,
+  nehézségi ívet és győzelem/vereség feltételeket is tartalmazza.
+- A kódlépés promptja a teljes tervet kapja, és a megvalósítás
+  statikus tervmegfelelőségi ellenőrzést is kap.
+- Tesztek bizonyítják a mezők promptba kerülését, a megfelelő
+  kód elfogadását és a hiányos kód terv-eltérésként jelzését.
+
+3) SZÁMHÁBORÚ 3D BÚJÓCSKA
+------------------------------------------------------------
+- A korábbi 2D célbalövős értelmezés téves volt; a játék most
+  „Számháború — 3D bújócska” néven és szamharc-3d azonosítóval
+  szerepel.
+- Az új, önálló HTML-sablon WebGL-alapú első nézetes 3D labirintust,
+  falütközést és egérrel/érintéssel irányítható nézetet ad.
+- A folyamatos futás és fordulás időköz-alapú, a mobil gombok
+  lépésenként működnek.
+- Négy elrejtőzött játékos sapkáján szám látható. A játékos futás
+  közben begépelheti a látott számot; a helyes felismerés kiesést,
+  a rossz tipp időveszteséget okoz. Ha az ellenfél hosszan látja a
+  játékost, ő gépelheti be előbb a játékos számát.
+- Nincs lövés, lőszer vagy DOOM-mérce-állítás.
+
+4) TESZTEK — MIND LEFUTTATVA (2026-12-28)
+------------------------------------------------------------
+- bun test: 180/180 egységteszt zöld (20 fájl).
+- A gazdasági sablon valódi headless játékpróbája győzelmet és
+  vereséget is bizonyított; a képernyőképek a repóban vannak.
+- A 3D számháború WebGL-próbája asztali és telefonos nézetben is
+  elindult konzolhiba nélkül; a sapkás és győzelmi képernyőképek
+  a docs/screenshots/2026-12-28/ mappában találhatók.
+
+════════════════════════════════════════════════════════════════════
+KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
+Verzió: 2026-12-27 — hét új játéksablon és headless játékpróba
+Alap: az előző 2026-12-27-i benchmark-frissítés
+Eredmény: 64 sablon, asztali és mobilos képernyőképek
+════════════════════════════════════════════════════════════════════
+
+1) ÚJ SABLONOK
+------------------------------------------------------------
+- gazdasag: 10 napos gyárszimulátor termeléssel, eladással,
+  bérléssel, fejlesztéssel, csőd- és győzelmi feltétellel.
+- horgasz: rajzolt tó, mozgó halak, dobás–húzás mechanika,
+  5 hal 10 csaliból, győzelem és csalihiányos vereség.
+- grafikus-kaland: kert–ház–pince kattintható kaland kulccsal,
+  lámpával, 90 másodperces idővel és győzelmi állapottal.
+- szoveges-kaland: választásos kastély-kaland térképpel,
+  amulettel, életekkel és kijárattal.
+- puzzle: biztosan megoldható 4×4-es csúsztató kirakós,
+  250 lépéses korláttal, nyilakkal és érintéssel.
+- bujocska: négy szobás bújócska öt körrel és három élettel.
+- szamharc-2d: nem explicit 2D célbalövő számcélpontokkal,
+  kereszttel, lőszerrel, visszarúgással és győzelemmel.
+
+2) BÖNGŐS BIZONYÍTÁS
+------------------------------------------------------------
+- Headless Chromiumban mind a hét sablon elindult konzolhiba nélkül.
+- A grafikus és szöveges kaland, a bújócska és az FPS győzelmet
+  ért el a fő játékmenet automatizált végigpróbáján.
+- A gazdaság, a horgász és a puzzle fő műveletei állapotváltozást
+  produkáltak; a puzzle szabályos lépést hajtott végre.
+- Asztali és 390×844-es telefonos képernyőképek:
+  docs/screenshots/2026-12-27/ — a részletek a README.md-ben és
+  a report.json-ban olvashatók.
+- Külön touch-képes Chromium-próba is készült: mind a hét
+  sablonban működött az érintéses művelet; a kalandok és a
+  bújócska érintéssel is győzelmet értek el, az FPS-ben pedig
+  érintéses lövés talált el (`touch-report.json`).
+
+3) TESZTEK — MIND LEFUTTATVA (2026-12-27)
+------------------------------------------------------------
+- bun test: 166/166 egységteszt zöld (17 fájl).
+- bunx tsc --noEmit: 0 hiba.
+- bun run lint: 0 hiba.
+- bun scripts/check-templates.mts: 64 sablon rendben, 1 figyelmeztetés
+  (toltokep: nem látszik külön vezérlés).
+- bun run build: sikeres.
+
+════════════════════════════════════════════════════════════════════
+KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
+Verzió: 2026-12-27 — strukturált játszhatósági terv és benchmark-ellenőrzések
+Alap: fix/kulcs-szivargas-2026-12-17 (9488111) + main tájékoztatók
+Eredmény: részletesebb AI-terv, mobilos és ugrássegéd-ellenőrzés,
+pontosabb sablonellenőrzés
+════════════════════════════════════════════════════════════════════
+
+1) STRUKTURÁLT TERV ÉS JÁTSZHATÓSÁG
+------------------------------------------------------------
+- A terv JSON-sémája opcionálisan rögzíti a mechanikát, pályákat,
+  ellenségeket, jutalmakat, győzelem/vereség feltételeit, eszköz- és
+  hanglistát, kódmodulokat, mentést, elfogadási listát és a
+  jatekos_terv részleteit (billentyűzet, érintés, sebesség, ugrás stb.).
+- A DOOM- és Mario-benchmark promptja most ezt a részletes sémát kéri,
+  és a style bible-ben a fényirányt, körvonalat, nézőpontot,
+  részletességet, háttérrétegeket, szereplőarányokat és felületet is.
+- A korábbi rövid JSON-utasítás nem írja felül a már részletes
+  benchmarkpromptot; a kontextus-összefoglaló az új mezőket is tartalmazza.
+- A benchmark-validátor külön jelzi, ha a tervből hiányzik a mechanika,
+  pálya, ellenség, győzelem/vereség, játszhatósági terv, eszköz/hanglista
+  vagy elfogadási lista.
+
+2) SMOKE- ÉS SABLONELLENŐRZÉS
+------------------------------------------------------------
+- Az új touch-controls ellenőrzés jelzi a mobilos érintés/pointer
+  vezérlést; hiánya figyelmeztetés, a telefonos próba továbbra is kell.
+- A platformer jump-assist ellenőrzés külön nézi a coyote time-t,
+  ugráspuffert és változó ugrásmagasságot; az ugrásérzet marad kézi pont.
+- Mindkét benchmark elfogadási listájába bekerült a mobilos kezelés.
+- A sablonellenőrző kötelezően kéri a viewport meta taget, figyelmeztet
+  a látható vezérlés hiányára, és helyesen számozza az alap/kiegészítő
+  sablonokat (19 + 38 = 57).
+
+3) TESZTEK — MIND LEFUTTATVA (2026-12-27)
+------------------------------------------------------------
+- bun test: 163/163 egységteszt zöld (16 fájl).
+- bunx tsc --noEmit: 0 hiba.
+- bun run lint: 0 hiba.
+- bun scripts/check-templates.mts: 57 sablon rendben, 1 figyelmeztetés
+  (toltokep: nem látszik külön vezérlés).
+- bun run build: sikeres.
+- Loopback-only dev szerver: a főoldal HTTP 200 választ adott.
+
+4) ISMERT KORLÁTOK
+------------------------------------------------------------
+- Élő AI-os DOOM/Mario benchmark, valódi játékmeneti próba és
+  asztali/telefonos képernyőkép ezúttal nem készült; ezekhez a
+  felhasználó helyi kulcsai és böngészős próba szükségesek.
+- Az új ellenőrzések statikus füstjelek, nem bizonyítják a játék
+  élvezetességét vagy a DOOM/Mario-szint elérését.
+
+════════════════════════════════════════════════════════════════════
+KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
 Verzió: 2026-11-13 — "Stabil alap" kiadás (audit-javítások, 0.3.0)
 Alap: 4 külső AI-review (GROK, Mistral, ChatGPT, Claude) auditja
       alapján — minden megállapítás forráskódban ellenőrizve volt.

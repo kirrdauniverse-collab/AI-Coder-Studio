@@ -7,6 +7,7 @@ import { EXTRA_TEMPLATES } from '../src/lib/studio/game-templates-extra';
 const baseOnly = GAME_TEMPLATES.filter((t) => !EXTRA_TEMPLATES.some((e) => e.id === t.id));
 const all = GAME_TEMPLATES;
 let bad = 0;
+let warnings = 0;
 
 if (baseOnly.length + EXTRA_TEMPLATES.length !== GAME_TEMPLATES.length) {
   console.error('HIBA: EXTRA_TEMPLATES nincs bekötve a GAME_TEMPLATES-be, vagy duplikált id van');
@@ -63,13 +64,21 @@ for (const t of all) {
     bad++;
     continue;
   }
+  if (!/<meta[^>]+name=["']viewport["']/i.test(t.code)) {
+    console.error(`${t.id}: hiányzó viewport meta tag — mobilos megjelenés sérülhet`);
+    bad++;
+  }
+  if (!/keydown|keyup|touchstart|touchmove|pointerdown|onclick|oninput|onchange/i.test(t.code)) {
+    console.warn(`⚠️ ${t.id}: nem látszik billentyűzetes, érintéses vagy kattintásos vezérlés`);
+    warnings++;
+  }
   if (!checkScript(t.id, t.code)) bad++;
 }
 
-console.log(`\nÖsszesen ${all.length} sablon (${GAME_TEMPLATES.length} alap + ${EXTRA_TEMPLATES.length} kiegészítő)`);
+console.log(`\nÖsszesen ${all.length} sablon (${baseOnly.length} alap + ${EXTRA_TEMPLATES.length} kiegészítő)`);
 if (bad) {
-  console.log(`❌ ${bad} hibás`);
+  console.log(`❌ ${bad} hibás, ${warnings} figyelmeztetés`);
   process.exit(1);
 } else {
-  console.log('✅ MINDEN SABLON RENDBEN');
+  console.log(`✅ MINDEN SABLON RENDBEN (${warnings} figyelmeztetés)`);
 }

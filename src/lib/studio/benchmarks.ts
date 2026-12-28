@@ -52,6 +52,20 @@ const SOUND_FORMAT_NOTE =
   'A tipus a következők egyike legyen: ugras, pont, talalat, vesztes, gyozelem, katt, robbanas, loves. ' +
   'A kód később assets/<fajlnev> hivatkozással játssza le őket.';
 
+const PLAN_FORMAT_NOTE =
+  'A válasz végén adj egy ```json blokkot pontosan ebben a formában: ' +
+  '{"tipus":"terv","cel":"...","mechanika":"...","fo_funkciok":["..."],"palyak":["..."],"ellensegek":["..."],"jutalmak":["..."],' +
+  '"gyozes":"...","vereseg":"...","kepernyok":["..."],"vezerles":"...","nehezseg":"...",' +
+  '"eszkozlista":["..."],"hanglista":["..."],"kodmodulok":["..."],"mentes":"...",' +
+  '"jatekos_terv":{"billentyuzet":"...","erintes":"...","sebesseg":"...","gyorsulas":"...","frikcio":"...",' +
+  '"ugras_magassag":"...","ugras_ido":"...","utkozesek":"...","kamera":"...","ellenseg_viselkedes":"...",' +
+  '"serules":"...","jutalmazas":"...","nehezseg_iv":"..."},"elfogadasi_lista":["..."]}. ' +
+  'A jatekos_terv mindkét vezérlési módot írja le, és a nehezseg_iv fokozatos nehézségemelést rögzít.';
+
+const STYLE_BIBLE_NOTE =
+  'A stilus_bible mezőben rögzítsd a fényirányt, a körvonalak vastagságát, a nézőpontot, a részletességet, ' +
+  'a háttérrétegeket, a szereplők arányait és a felület megjelenését is.';
+
 export const BENCHMARKS: BenchmarkDef[] = [
   {
     id: 'doom-fps',
@@ -68,8 +82,7 @@ export const BENCHMARKS: BenchmarkDef[] = [
           'Tervezd meg egy DOOM-szintű FPS játék keretét egyetlen HTML fájlra. Ne sablont paraméterezz: az ötletből ' +
           'alkosd meg a szerkezetet — raycasting vagy valódi 3D renderelés, pályaelrendezés szobákkal és ajtókkal, ' +
           'ellenségtípusok viselkedéssel, fegyver, HUD, győzelmi feltétel. Sorold fel a szükséges grafikai és hang-asszeteket is. ' +
-          'A válasz végén adj egy ```json blokkot pontosan ebben a formában: ' +
-          '{"tipus":"terv","cel":"...","fo_funkciok":["..."],"kepernyok":["..."],"vezerles":"WASD + egér","nehezseg":"...","stilus":"style bible: látványvilág, nézet, körvonal, fény"}.',
+          PLAN_FORMAT_NOTE + ' A vezerles legyen WASD + egér.',
       },
       {
         kind: 'text',
@@ -79,7 +92,7 @@ export const BENCHMARKS: BenchmarkDef[] = [
           'retro sci-fi/horror hangulat, egységes nézet és körvonal minden sprite-on, textúrákhoz illő színek. ' +
           'A válasz végén adj egy ```json blokkot pontosan ebben a formában: ' +
           '{"tipus":"paletta","szinek":[{"nev":"háttér","hex":"#101828","szerep":"háttér"}],"stilus":"rövid stílusleírás",' +
-          '"stilus_bible":"egységes stílus minden asszethez: nézet, körvonal, fény, részletesség"} — a hex kódok valódiak legyenek.',
+          '"stilus_bible":"egységes stílus minden asszethez"} — a hex kódok valódiak legyenek. ' + STYLE_BIBLE_NOTE,
       },
       {
         kind: 'image',
@@ -131,6 +144,7 @@ export const BENCHMARKS: BenchmarkDef[] = [
       { id: 'completable-level', label: 'Végigjátszható pálya egyértelmű céllal', check: 'manual' },
       { id: 'no-missing-assets', label: 'Nincs hiányzó asszet-hivatkozás', check: 'auto' },
       { id: 'no-console-errors', label: 'Nincs konzolhiba futás közben', check: 'manual' },
+      { id: 'mobile-controls', label: 'Mobilos érintéses kezelés', check: 'manual' },
     ],
   },
   {
@@ -149,8 +163,7 @@ export const BENCHMARKS: BenchmarkDef[] = [
           'alkosd meg a szerkezetet — csempealapú (tile) pályarendszer, kamera-követés, parallax háttérrétegek, ' +
           'ugrásfizika (coyote time, változó ugrásmagasság), ellenségek, érmék, üthető blokkok, pályavégi cél, ' +
           'hosszú vagy több pálya. Sorold fel a szükséges grafikai és hang-asszeteket is. ' +
-          'A válasz végén adj egy ```json blokkot pontosan ebben a formában: ' +
-          '{"tipus":"terv","cel":"...","fo_funkciok":["..."],"kepernyok":["..."],"vezerles":"nyilak + szóköz","nehezseg":"...","stilus":"style bible: látványvilág, nézet, körvonal, fény"}.',
+          PLAN_FORMAT_NOTE + ' A vezerles legyen nyilak + szóköz, mobilon érintéses gombok.',
       },
       {
         kind: 'text',
@@ -160,7 +173,7 @@ export const BENCHMARKS: BenchmarkDef[] = [
           'oldalnézet, egységes körvonal és fény minden sprite-on és csempén. ' +
           'A válasz végén adj egy ```json blokkot pontosan ebben a formában: ' +
           '{"tipus":"paletta","szinek":[{"nev":"ég","hex":"#5c94fc","szerep":"háttér"}],"stilus":"rövid stílusleírás",' +
-          '"stilus_bible":"egységes stílus minden asszethez: nézet, körvonal, fény, részletesség"} — a hex kódok valódiak legyenek.',
+          '"stilus_bible":"egységes stílus minden asszethez"} — a hex kódok valódiak legyenek. ' + STYLE_BIBLE_NOTE,
       },
       {
         kind: 'image',
@@ -212,6 +225,7 @@ export const BENCHMARKS: BenchmarkDef[] = [
       { id: 'goal', label: 'Elérhető cél a pálya végén', check: 'manual' },
       { id: 'no-missing-assets', label: 'Nincs hiányzó asszet-hivatkozás', check: 'auto' },
       { id: 'no-console-errors', label: 'Nincs konzolhiba futás közben', check: 'manual' },
+      { id: 'mobile-controls', label: 'Mobilos érintéses kezelés', check: 'manual' },
     ],
   },
 ];
@@ -336,8 +350,34 @@ export function validateBenchmarkOutput(def: BenchmarkDef, input: BenchmarkOutpu
 
   if (input.planText !== undefined) {
     const plan = parseStructured(input.planText);
-    if (plan && plan.tipus === 'terv') passed.push('plan-json');
-    else {
+    if (plan && plan.tipus === 'terv') {
+      passed.push('plan-json');
+      const play = plan.jatekos_terv;
+      const required: { id: string; label: string; ok: boolean }[] = [
+        { id: 'plan-mechanic', label: 'fő mechanika', ok: !!plan.mechanika?.trim() },
+        { id: 'plan-levels', label: 'pályaszerkezet', ok: !!plan.palyak?.length },
+        { id: 'plan-enemies', label: 'ellenségek', ok: !!plan.ellensegek?.length },
+        { id: 'plan-win-lose', label: 'győzelem és vereség feltétele', ok: !!plan.gyozes?.trim() && !!plan.vereseg?.trim() },
+        {
+          id: 'plan-playability',
+          label: 'billentyűzetes és érintéses játszhatósági terv',
+          ok: !!play?.billentyuzet?.trim() && !!play?.erintes?.trim(),
+        },
+        {
+          id: 'plan-assets',
+          label: 'eszköz- és hanglista',
+          ok: !!plan.eszkozlista?.length && !!plan.hanglista?.length,
+        },
+        { id: 'plan-acceptance', label: 'elfogadási lista', ok: !!plan.elfogadasi_lista?.length },
+      ];
+      for (const item of required) {
+        if (item.ok) passed.push(item.id);
+        else {
+          failed.push(item.id);
+          warnings.push(`A strukturált tervből hiányzik: ${item.label}.`);
+        }
+      }
+    } else {
       failed.push('plan-json');
       warnings.push(
         plan
@@ -461,6 +501,14 @@ export function smokeValidateBenchmarkGame(def: BenchmarkDef, input: BenchmarkOu
     /keydown/.test(code) ? 'keydown-kezelés szerepel' : 'nem látszik billentyű/érintés kezelés'
   );
 
+  const touchControls = /touchstart|touchmove|pointerdown|onclick|ontouch|addEventListener\(\s*['"](?:touch|pointer)/.test(code);
+  add(
+    'touch-controls',
+    'Mobilos érintéses vagy pointer vezérlés',
+    touchControls ? true : 'warn',
+    touchControls ? 'érintés/pointer/onclick kezelés szerepel' : 'nem látszik külön mobilos vezérlés — telefonos próba szükséges'
+  );
+
   if (def.id === 'mario-platformer') {
     add(
       'gravity-collision',
@@ -473,6 +521,16 @@ export function smokeValidateBenchmarkGame(def: BenchmarkDef, input: BenchmarkOu
       'Kamera-követés / görgetés',
       /camera|camX|scrollX|kamera/i.test(code),
       /camera|camX|scrollX|kamera/i.test(code) ? 'kamera/scroll szerepel' : 'nincs kamera — egyképernyős pálya gyanúja'
+    );
+    const coyote = /coyote/i.test(code);
+    const jumpBuffer = /jump.?buffer|ugras.?puffer/i.test(code);
+    const variableJump = /vy\s*\*=|jumpCut|variable.*jump|változó ugrás/i.test(code);
+    const jumpParts = [coyote, jumpBuffer, variableJump].filter(Boolean).length;
+    add(
+      'jump-assist',
+      'Ugrássegéd (coyote time, ugráspuffer, változó magasság)',
+      jumpParts === 3 ? true : jumpParts > 0 ? 'warn' : false,
+      `coyote: ${coyote ? 'van' : 'nincs'}, ugráspuffer: ${jumpBuffer ? 'van' : 'nincs'}, változó magasság: ${variableJump ? 'van' : 'nincs'} — az ugrásérzet továbbra is kézi próba`
     );
   } else {
     add(
@@ -613,11 +671,16 @@ export function acceptanceReport(def: BenchmarkDef, input: BenchmarkOutputInput)
           ? manual(ev('sprite-animation') + ' — a mozgás minősége kézi próba')
           : auto(false, ev('sprite-animation'));
       case 'jump-physics': {
-        const coyote = /coyote/i.test(code);
-        const variable = /vy\s*\*=|jumpCut|variable.*jump|változó ugrás/i.test(code);
-        return coyote || variable
-          ? manual(`coyote time: ${coyote ? 'van' : 'nem látszik'}, változó ugrásmagasság: ${variable ? 'van' : 'nem látszik'} — az ugrásérzet kézi próba`)
-          : auto(false, 'sem coyote time, sem változó ugrásmagasság nem látszik a kódban');
+        const jump = smokeById.get('jump-assist');
+        return jump && jump.status !== 'fail'
+          ? manual(ev('jump-assist'))
+          : auto(false, ev('jump-assist') || 'sem coyote time, sem ugráspuffer, sem változó ugrásmagasság nem látszik a kódban');
+      }
+      case 'mobile-controls': {
+        const touch = smokeById.get('touch-controls');
+        return touch?.status === 'pass'
+          ? manual(ev('touch-controls') + ' — a telefonos kezelhetőséget ténylegesen ki kell próbálni')
+          : auto(false, ev('touch-controls') || 'mobilos vezérlés nem látszik');
       }
       case 'coins-blocks':
         return auto(has('feature-coin') && /block|blokk|\?/.test(code), `érme: ${has('feature-coin') ? 'van' : 'nincs'}, blokk: ${/block|blokk/.test(code) ? 'van' : 'nem látszik'}`);
@@ -729,10 +792,36 @@ export function stubBenchmarkRun(def: BenchmarkDef): StubBenchmarkRun {
     JSON.stringify({
       tipus: 'terv',
       cel: def.ideaPrompt,
+      mechanika: def.id === 'doom-fps' ? 'raycasting FPS mozgás és lövés' : 'csempealapú platformjáték ugrással',
       fo_funkciok: def.acceptance.map((a) => a.label),
+      palyak: ['főpálya', 'második pálya'],
+      ellensegek: def.id === 'doom-fps' ? ['szörny', 'páncélost'] : ['goomba', 'röpképes ellenség'],
+      jutalmak: ['pontok', 'élet', 'lőszer'],
+      gyozes: 'a pálya végén lévő cél elérése',
+      vereseg: 'az élet nullára csökkenése',
       kepernyok: ['menü', 'játék', 'győzelem', 'vereség'],
       vezerles: def.id === 'doom-fps' ? 'WASD + egér' : 'nyilak + szóköz',
       nehezseg: 'közepes',
+      eszkozlista: assets.images.map((i) => i[1]),
+      hanglista: assets.sounds.map((s) => 'hang: ' + s[1]),
+      kodmodulok: ['motor', 'pályaadat', 'szereplők', 'effektek', 'felület'],
+      mentes: 'localStorage-ban, kulcs nélkül',
+      jatekos_terv: {
+        billentyuzet: def.id === 'doom-fps' ? 'WASD, egér, kattintás' : 'nyilak, szóköz',
+        erintes: 'mobilos irány- és műveletgombok',
+        sebesseg: 'közepes',
+        gyorsulas: 'gyors elérés',
+        frikcio: 'irányelvételkor azonnali',
+        ugras_magassag: def.id === 'mario-platformer' ? 'változtatható' : 'nem releváns',
+        ugras_ido: def.id === 'mario-platformer' ? 'coyote time és ugráspuffer' : 'nem releváns',
+        utkozesek: 'csempe- és entitás-ütközés',
+        kamera: def.id === 'doom-fps' ? 'első nézet, pointer lock' : 'oldalnézetes követés',
+        ellenseg_viselkedes: 'járőr és támadás',
+        serules: 'életcsökkenés és visszalökés',
+        jutalmazas: 'pont és erőforrás',
+        nehezseg_iv: 'fokozatosan több ellenség és szűkebb pálya',
+      },
+      elfogadasi_lista: def.acceptance.map((a) => a.label),
       stilus: 'style bible: egységes nézet, körvonal, fény minden asszeten',
     }) +
     '\n```';

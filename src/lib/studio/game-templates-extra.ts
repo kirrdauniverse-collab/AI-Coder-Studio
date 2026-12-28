@@ -959,6 +959,7 @@ const SORSOLO =
 /* ————————————————— Sablon-gyűjtemény (2. csomag) ————————————————— */
 
 import { GAME_TEMPLATES_5 } from './game-templates-extra4';
+import { GAME_TEMPLATES_6 } from './game-templates-extra5';
 
 export const EXTRA_TEMPLATES: GameTemplate[] = [
   { id: 'vakond', name: 'Üsd a vakondot', emoji: '🐹', desc: '30 másodperces reflexjáték: pukkanasd meg a felbukkanó vakondot, mielőtt elbújik.', kind: 'jatek', lang: 'html', code: VAKOND },
@@ -993,6 +994,7 @@ export const EXTRA_TEMPLATES: GameTemplate[] = [
   ...GAME_TEMPLATES_4,
   // 5. csomag: játék-környezet (főmenü beállításokkal, töltőképek csomagja)
   ...GAME_TEMPLATES_5,
+  ...GAME_TEMPLATES_6,
 ];
 
 

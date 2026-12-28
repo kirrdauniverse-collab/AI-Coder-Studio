@@ -24,10 +24,11 @@ const ASSETS = { hero: 'assets/hero.png', coin: 'assets/coin.png', jump: 'assets
 const img = new Image(); img.src = ASSETS.hero;
 let camera = { x: 0 }; let scrollX = 0; // kamera
 const player = { x: 0, y: 0, vy: 0, lives: 3, score: 0 };
-const gravity = 0.5; let coyoteTime = 0.1; let jumpVelocity = 0;
+const gravity = 0.5; let coyoteTime = 0.1; let jumpVelocity = 0; let jumpBuffer = 0;
 const keys = {};
 addEventListener('keydown', (e) => { keys[e.code] = true; });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('touchstart', () => { keys['Space'] = true; });
 function isSolid(tx, ty) { const row = tileMap[ty] || ''; return row[tx] === '#'; }
 function collision() { return isSolid(0, 0); }
 let frame = 0;
@@ -68,7 +69,7 @@ describe('smoke-validáció', () => {
     expect(smoke.failed).toBe(0);
     expect(smoke.levelCols).toBeGreaterThanOrEqual(100);
     const ids = smoke.checks.map((c) => c.id);
-    for (const id of ['html-structure', 'script-syntax', 'game-loop', 'input', 'gravity-collision', 'camera', 'level-data', 'asset-refs', 'sprite-animation', 'sounds', 'runtime-errors']) {
+    for (const id of ['html-structure', 'script-syntax', 'game-loop', 'input', 'touch-controls', 'gravity-collision', 'camera', 'jump-assist', 'level-data', 'asset-refs', 'sprite-animation', 'sounds', 'runtime-errors']) {
       expect(ids).toContain(id);
     }
   });
@@ -123,6 +124,7 @@ describe('elfogadási jelentés', () => {
     expect(byId.get('no-console-errors')).toBe('pass');
     // Őszintén kézi: statikusan nem bizonyítható
     expect(byId.get('jump-physics')).toBe('manual');
+    expect(byId.get('mobile-controls')).toBe('manual');
     expect(byId.get('parallax')).toBe('manual');
     expect(byId.get('goal')).toBe('manual');
     for (const r of report) expect(r.evidence.length).toBeGreaterThan(0);

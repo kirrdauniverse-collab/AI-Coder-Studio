@@ -1,0 +1,66 @@
+{
+  "initial": {
+    "gl": true,
+    "program": true,
+    "opponents": [
+      {
+        "x": 7.5,
+        "z": 6.5,
+        "n": 3,
+        "alive": true
+      },
+      {
+        "x": 6.5,
+        "z": 8.5,
+        "n": 7,
+        "alive": true
+      },
+      {
+        "x": 12.5,
+        "z": 10.5,
+        "n": 2,
+        "alive": true
+      },
+      {
+        "x": 4.5,
+        "z": 12.5,
+        "n": 9,
+        "alive": true
+      }
+    ],
+    "pz": 1.5
+  },
+  "hatView": {
+    "x": 7.5,
+    "z": 8,
+    "dir": 3.141592653589793,
+    "number": 3
+  },
+  "beforeZ": 8,
+  "afterZ": 7.306559999999999,
+  "beforeTyping": {
+    "z": 7.306559999999999,
+    "value": ""
+  },
+  "simultaneous": {
+    "z": 6.7731200000000005,
+    "value": "3"
+  },
+  "win": {
+    "over": true,
+    "won": true,
+    "identified": 4,
+    "message": "Győzelem! Minden sapka számát felismerted."
+  },
+  "mobile": {
+    "beforeZ": 1.5,
+    "afterZ": 1.74,
+    "hatView": {
+      "x": 7.5,
+      "z": 8,
+      "dir": 3.141592653589793,
+      "number": 3
+    }
+  },
+  "errors": []
+}

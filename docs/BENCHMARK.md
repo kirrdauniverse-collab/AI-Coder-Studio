@@ -10,7 +10,9 @@ Studio → ⚡ Workflow fül → 🎯 Minőségi mérce:
 
 1. **👹 DOOM-szintű FPS** vagy **🍄 Mario-szintű platformer** gomb betölti a
    mérce-lépéssort (terv → paletta/style bible → grafika → hang → kód →
-   kritikus teszt).
+   kritikus teszt). A strukturált terv most a mechanikát, a pályákat, az
+   ellenségeket, a győzelem/vereség feltételeit, az eszköz- és hanglistát,
+   valamint a billentyűzetes és érintéses játszhatósági tervet is rögzíti.
 2. Indítás a szokott módon, a saját modelljeiddel. A grafikai lépés
    sprite-sheeteket generál egyszínű háttérrel; a stúdió átlátszóvá teszi
    őket, palettát és animációs metaadatot rögzít.
@@ -22,11 +24,13 @@ Studio → ⚡ Workflow fül → 🎯 Minőségi mérce:
 4. **Füstellenőrzés** gomb: smoke-validáció és pontonkénti elfogadási
    jelentés bizonyítékkal (✅ auto átment / ❌ auto bukott / 👁️ kézi).
    A smoke ellenőrzés: HTML-szerkezet, szkript-szintaxis, játékhurok,
-   bemenet, gravitáció+ütközés, kamera, pályaadat mérete (csempe),
+   billentyűzetes bemenet, mobilos érintés/pointer vezérlés,
+   gravitáció+ütközés, kamera, platformernél coyote time + ugráspuffer +
+   változó ugrásmagasság, pályaadat mérete (csempe),
    asszet-hivatkozások (hiányzó/fel nem használt), sprite-animáció,
    hang/zene, győzelem/vereség állapot. Ez statikus füstjel, nem
-   bizonyíték — az ugrásérzetet, a parallax mélységét és a
-   végigjátszhatóságot játék közben kell megítélni.
+   bizonyíték — az ugrásérzetet, a mobilos kezelhetőséget, a parallax
+   mélységét és a végigjátszhatóságot játék közben kell megítélni.
 
 ## Gyakorlati korlátok (2026-12-15 élő Mario-futások)
 
@@ -49,11 +53,13 @@ Studio → ⚡ Workflow fül → 🎯 Minőségi mérce:
 
 **DOOM-szintű FPS:** textúrázott falak és padló, nyitható ajtók, animált
 sprite-ellenségek, fegyver visszarúgással, HUD élettel és lőszerrel, hangok,
-végigjátszható pálya céllal, hiányzó asszet és konzolhiba nélkül.
+végigjátszható pálya céllal, mobilos vezérlés, hiányzó asszet és konzolhiba
+nélkül.
 
 **Mario-szintű platformer:** csempealapú pálya, parallax háttér, animált hős
-és ellenfelek, jó ugrásfizika, érmék és blokkok, hosszú vagy több pálya,
-hangok és zene, cél, hiányzó asszet és konzolhiba nélkül.
+és ellenfelek, jó ugrásfizika (coyote time, ugráspuffer, változó
+ugrásmagasság), érmék és blokkok, hosszú vagy több pálya, hangok és zene,
+cél, mobilos vezérlés, hiányzó asszet és konzolhiba nélkül.
 
 A pontos lépéssor és lista forrása: `src/lib/studio/benchmarks.ts`.
 Kézzel írt benchmark-játék szándékosan nincs — a mérce az AI-generálást

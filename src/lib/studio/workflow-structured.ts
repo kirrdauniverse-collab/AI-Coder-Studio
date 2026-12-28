@@ -18,6 +18,34 @@ export const planSchema = z.object({
   vezerles: z.string().optional(),
   nehezseg: z.string().optional(),
   stilus: z.string().optional(), // style bible röviden: látványvilág, nézet, körvonal, fény
+  mechanika: z.string().optional(),
+  palyak: z.array(z.string()).optional(),
+  ellensegek: z.array(z.string()).optional(),
+  jutalmak: z.array(z.string()).optional(),
+  gyozes: z.string().optional(),
+  vereseg: z.string().optional(),
+  eszkozlista: z.array(z.string()).optional(),
+  hanglista: z.array(z.string()).optional(),
+  kodmodulok: z.array(z.string()).optional(),
+  mentes: z.string().optional(),
+  elfogadasi_lista: z.array(z.string()).optional(),
+  jatekos_terv: z
+    .object({
+      billentyuzet: z.string().optional(),
+      erintes: z.string().optional(),
+      sebesseg: z.string().optional(),
+      gyorsulas: z.string().optional(),
+      frikcio: z.string().optional(),
+      ugras_magassag: z.string().optional(),
+      ugras_ido: z.string().optional(),
+      utkozesek: z.string().optional(),
+      kamera: z.string().optional(),
+      ellenseg_viselkedes: z.string().optional(),
+      serules: z.string().optional(),
+      jutalmazas: z.string().optional(),
+      nehezseg_iv: z.string().optional(),
+    })
+    .optional(),
 });
 export type PlanData = z.infer<typeof planSchema>;
 
@@ -115,12 +143,38 @@ export function structuredSummary(data: unknown): string {
   const d = data as StructuredData | null;
   if (!d || typeof d !== 'object') return '';
   if (d.tipus === 'terv') {
+    const play = d.jatekos_terv;
     return [
       `TERV — cél: ${d.cel}`,
+      d.mechanika ? `Mechanika: ${d.mechanika}` : '',
       d.fo_funkciok.length ? `Fő funkciók: ${d.fo_funkciok.join('; ')}` : '',
+      d.palyak?.length ? `Pályák: ${d.palyak.join('; ')}` : '',
+      d.ellensegek?.length ? `Ellenségek: ${d.ellensegek.join('; ')}` : '',
+      d.jutalmak?.length ? `Jutalmak: ${d.jutalmak.join('; ')}` : '',
+      d.gyozes ? `Győzelem: ${d.gyozes}` : '',
+      d.vereseg ? `Vereség: ${d.vereseg}` : '',
       d.kepernyok.length ? `Képernyők: ${d.kepernyok.join('; ')}` : '',
       d.vezerles ? `Vezérlés: ${d.vezerles}` : '',
+      play?.billentyuzet || play?.erintes
+        ? `Vezérlés: billentyűzet — ${play.billentyuzet || 'nincs rögzítve'}; érintés — ${play.erintes || 'nincs rögzítve'}`
+        : '',
+      play?.sebesseg || play?.gyorsulas || play?.frikcio
+        ? `Mozgás: sebesség — ${play.sebesseg || 'nincs rögzítve'}; gyorsulás — ${play.gyorsulas || 'nincs rögzítve'}; súrlódás — ${play.frikcio || 'nincs rögzítve'}`
+        : '',
+      play?.ugras_magassag || play?.ugras_ido
+        ? `Ugrás: ${play.ugras_magassag || 'magasság nincs rögzítve'}; idő: ${play.ugras_ido || 'nincs rögzítve'}`
+        : '',
+      play?.utkozesek ? `Ütközések: ${play.utkozesek}` : '',
+      play?.kamera ? `Kamera: ${play.kamera}` : '',
+      play?.ellenseg_viselkedes ? `Ellenségviselkedés: ${play.ellenseg_viselkedes}` : '',
+      play?.jutalmazas ? `Jutalmazás: ${play.jutalmazas}` : '',
+      play?.nehezseg_iv ? `Nehézségi ív: ${play.nehezseg_iv}` : '',
       d.nehezseg ? `Nehézség: ${d.nehezseg}` : '',
+      d.eszkozlista?.length ? `Eszközök: ${d.eszkozlista.join('; ')}` : '',
+      d.hanglista?.length ? `Hangok: ${d.hanglista.join('; ')}` : '',
+      d.kodmodulok?.length ? `Kódmodulok: ${d.kodmodulok.join('; ')}` : '',
+      d.mentes ? `Mentés: ${d.mentes}` : '',
+      d.elfogadasi_lista?.length ? `Elfogadás: ${d.elfogadasi_lista.join('; ')}` : '',
       d.stilus ? `Style bible: ${d.stilus}` : '',
     ]
       .filter(Boolean)
@@ -212,10 +266,51 @@ export function structuredInstruction(prompt: string, kind?: string): string {
     return '\n\nA válasz végén adj egy ```json blokkot pontosan ebben a formában: {"tipus":"feladatok","feladatok":[{"cim":"...","tipus":"grafika","nagysag":"kozepes"}]} — tipus: terv|sztori|grafika|hang|kod|teszt, nagysag: kis|kozepes|nagy.';
   }
   if (/tervez|koncepció|terv:/.test(p) && !/kódolás|írd meg/.test(p)) {
+    if (p.includes('"tipus":"terv"')) {
+      return '\n\nA "tipus":"terv" JSON-blokkban kövesd a fenti részletes mezőket, különösen a jatekos_terv és az elfogadasi_lista részt; ne cseréld le őket egy rövidebb sémára.';
+    }
     return '\n\nA válasz végén adj egy ```json blokkot pontosan ebben a formában: {"tipus":"terv","cel":"...","fo_funkciok":["..."],"kepernyok":["..."],"vezerles":"...","nehezseg":"...","stilus":"style bible: látványvilág, nézet, körvonal, fény"}.';
   }
   if (/palett[aá]|szín|grafika/.test(p) && !/kódolás|írd meg a teljes/.test(p)) {
+    if (p.includes('"tipus":"paletta"')) {
+      return '\n\nA "tipus":"paletta" JSON-blokkban a stilus_bible rögzítse a fényirányt, körvonalat, nézőpontot, részletességet, háttérrétegeket, szereplőarányokat és felületet.';
+    }
     return '\n\nA válasz végén adj egy ```json blokkot pontosan ebben a formában: {"tipus":"paletta","szinek":[{"nev":"háttér","hex":"#101828","szerep":"háttér"}],"stilus":"rövid stílusleírás","stilus_bible":"egységes stílus minden asszethez: nézet, körvonal, fény, részletesség"} — a hex kódok valódiak legyenek, és minden képprompt ezt a style bible-t kövesse.';
   }
   return '';
+}
+
+export function findPlan(steps: WfStep[], uptoIndex: number): PlanData | null {
+  for (let i = Math.min(uptoIndex, steps.length) - 1; i >= 0; i--) {
+    const step = steps[i];
+    const data = step.structured ? (step.structured as StructuredData) : parseStructured(step.result);
+    if (data?.tipus === 'terv') return data;
+  }
+  return null;
+}
+
+export function playabilityImplementationInstruction(plan: PlanData): string {
+  return `\n\nA korábbi játékszervezési tervet kötelező követned. A kódlépés eredménye a terv mezői ellen is validálódik: ${structuredSummary(plan)}`;
+}
+
+export function validatePlayabilityCompliance(plan: PlanData, code: string): string[] {
+  const errors: string[] = [];
+  const play = plan.jatekos_terv;
+  const requirePattern = (present: boolean, label: string, re: RegExp) => {
+    if (present && !re.test(code)) errors.push(`Terv-eltérés: a kód nem valósítja meg a tervben rögzített ${label} elemet.`);
+  };
+  requirePattern(!!plan.vezerles || !!play?.billentyuzet, 'billentyűzetes vezérlés', /keydown|keyup|keyCode|keys\s*\[/i);
+  requirePattern(!!play?.erintes, 'érintéses vezérlés', /touchstart|touchmove|pointerdown|onclick|ontouch/i);
+  requirePattern(!!play?.sebesseg, 'mozgási sebesség', /speed|sebess|velocity|vx|vy/i);
+  requirePattern(!!play?.gyorsulas, 'gyorsulás', /accel|gyorsul|gravit|vy\s*\+=/i);
+  requirePattern(!!play?.frikcio, 'súrlódás', /friction|frikcio|surlod|drag/i);
+  requirePattern(!!play?.ugras_magassag, 'ugrásmagasság', /jump|ugras|jumpCut|vy\s*\*=/i);
+  requirePattern(!!play?.ugras_ido, 'ugrás időzítés', /coyote|jumpBuffer|jump.?buffer|ugras.?puffer/i);
+  requirePattern(!!play?.utkozesek, 'ütközéskezelés', /collis|utkozes|ütköz|solid|tileAt|aabb|rect/i);
+  requirePattern(!!play?.kamera, 'kamera', /camera|camX|scrollX|kamera/i);
+  requirePattern(!!play?.ellenseg_viselkedes || !!plan.ellensegek?.length, 'ellenségviselkedés', /enemy|enemies|ellens|monster|ai\b/i);
+  requirePattern(!!play?.jutalmazas || !!plan.jutalmak?.length, 'jutalmazás', /coin|erme|pont|score|reward|jutalmaz/i);
+  requirePattern(!!plan.gyozes, 'győzelmi feltétel', /gyoz|győz|win|victory|goal|cél/i);
+  requirePattern(!!plan.vereseg, 'vereségi feltétel', /veres|lose|game ?over|halál|halal|lives/i);
+  return errors;
 }
