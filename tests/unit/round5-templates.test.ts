@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { GAME_TEMPLATES } from '../../src/lib/studio/game-templates';
 
-const NEW_IDS = ['gazdasag', 'horgasz', 'grafikus-kaland', 'szoveges-kaland', 'puzzle', 'bujocska', 'szamharc-2d'];
+const NEW_IDS = ['gazdasag', 'horgasz', 'grafikus-kaland', 'szoveges-kaland', 'puzzle', 'bujocska', 'szamharc-3d'];
 
 describe('2026-12-27 sabloncsomag', () => {
   test('mind a hét új sablon bekötött és egyedi az id', () => {
@@ -32,11 +32,14 @@ describe('2026-12-27 sabloncsomag', () => {
     }
   });
 
-  test('a Számháború 2D célbalövőként van nevezve, nem FPS-ként', () => {
-    const t = GAME_TEMPLATES.find((x) => x.id === 'szamharc-2d')!;
-    expect(t.name).toContain('2D');
-    expect(t.name).not.toMatch(/FPS|DOOM/i);
+  test('a Számháború 3D bújócska és számot begépelős, nem lövős', () => {
+    const t = GAME_TEMPLATES.find((x) => x.id === 'szamharc-3d')!;
+    expect(t.name).toContain('3D');
+    expect(t.name).toContain('bújócska');
+    expect(t.desc).toMatch(/sapka|szám/);
     expect(t.desc).not.toMatch(/FPS|DOOM/i);
-    expect(t.code).not.toMatch(/Számháború FPS/i);
+    expect(t.code).toContain('webgl');
+    expect(t.code).toContain('submitGuess');
+    expect(t.code).not.toMatch(/shoot|reload|ammo/i);
   });
 });

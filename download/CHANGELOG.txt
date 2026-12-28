@@ -1,8 +1,8 @@
 ════════════════════════════════════════════════════════════════════
 KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
-Verzió: 2026-12-28 — gazdasági megnyerhetőség, tervmegőrzés, őszinte elnevezés
+Verzió: 2026-12-28 — gazdasági megnyerhetőség, tervmegőrzés és 3D számháború
 Alap: a 2026-12-27-i #1-es draft pull request ága
-Eredmény: három célzott javítás, 175 zöld teszt
+Eredmény: gazdasági és workflow-javítás, valamint 3D számháború, 180 zöld teszt
 ════════════════════════════════════════════════════════════════════
 
 1) GAZDASÁGI SZIMULÁTOR MEGNYERHETŐSÉGE
@@ -26,18 +26,29 @@ Eredmény: három célzott javítás, 175 zöld teszt
 - Tesztek bizonyítják a mezők promptba kerülését, a megfelelő
   kód elfogadását és a hiányos kód terv-eltérésként jelzését.
 
-3) SZÁMHÁBORÚ ŐSZINTE ELNEVEZÉSE
+3) SZÁMHÁBORÚ 3D BÚJÓCSKA
 ------------------------------------------------------------
-- A kétdimenziós célbalövő játék most „Számháború — 2D célbalövő”
-  néven és szamharc-2d azonosítóval szerepel, nem FPS-ként.
-- A DOOM-mércéhez való közelítés állítása nem vonatkozik rá;
-  új, valódi FPS most nem készült.
+- A korábbi 2D célbalövős értelmezés téves volt; a játék most
+  „Számháború — 3D bújócska” néven és szamharc-3d azonosítóval
+  szerepel.
+- Az új, önálló HTML-sablon WebGL-alapú első nézetes 3D labirintust,
+  falütközést és egérrel/érintéssel irányítható nézetet ad.
+- A folyamatos futás és fordulás időköz-alapú, a mobil gombok
+  lépésenként működnek.
+- Négy elrejtőzött játékos sapkáján szám látható. A játékos futás
+  közben begépelheti a látott számot; a helyes felismerés kiesést,
+  a rossz tipp időveszteséget okoz. Ha az ellenfél hosszan látja a
+  játékost, ő gépelheti be előbb a játékos számát.
+- Nincs lövés, lőszer vagy DOOM-mérce-állítás.
 
 4) TESZTEK — MIND LEFUTTATVA (2026-12-28)
 ------------------------------------------------------------
-- bun test: 175/175 egységteszt zöld (19 fájl).
+- bun test: 180/180 egységteszt zöld (20 fájl).
 - A gazdasági sablon valódi headless játékpróbája győzelmet és
   vereséget is bizonyított; a képernyőképek a repóban vannak.
+- A 3D számháború WebGL-próbája asztali és telefonos nézetben is
+  elindult konzolhiba nélkül; a sapkás és győzelmi képernyőképek
+  a docs/screenshots/2026-12-28/ mappában találhatók.
 
 ════════════════════════════════════════════════════════════════════
 KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)

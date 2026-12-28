@@ -1,4 +1,5 @@
 import type { GameTemplate } from './game-templates-extra';
+import { NUMBER_WAR_3D } from './game-templates-number-war';
 
 function page(title: string, body: string, script: string, css = ''): string {
   return `<!doctype html>
@@ -114,24 +115,6 @@ addEventListener('keydown',function(e){var n=parseInt(e.key,10);if(n>=1&&n<=4)hi
 resetGame();loop();`,
 );
 
-const NUMBER_WAR = page(
-  '🔢 Számháború — 2D célbalövő',
-  `<div id="hud"></div><canvas id="c" width="640" height="360"></canvas><div id="msg"></div><div class="row"><button onclick="reload()">🔄 Újratölt (R)</button><button onclick="resetGame()">↻ Újra</button></div><div style="font-size:13px;color:#94a3b8">Egérrel/ujjal célzol és lősz. A számok célpontként jelennek meg — nincs vér vagy erőszakos tartalom.</div>`,
-  `var health=100,ammo=12,kills=0,score=0,over=false,targets=[],particles=[],cross={x:320,y:180},lastSpawn=0,recoil=0;
-function resetGame(){health=100;ammo=12;kills=0;score=0;over=false;targets=[];particles=[];cross={x:320,y:180};lastSpawn=0;recoil=0;msg('Cél: 20 célpont. R: újratöltés.');hud()}
-function hud(){document.getElementById('hud').textContent='Élet: '+health+' · Lőszer: '+ammo+' · Találat: '+kills+'/20 · Pont: '+score}
-function msg(t){document.getElementById('msg').textContent=t}
-function reload(){if(over)return;ammo=12;msg('Fegyver újratöltve.');hud()}
-function spawn(){if(targets.length>=5)return;targets.push({x:60+Math.random()*520,y:-30,r:24+Math.random()*14,v:.5+Math.random()*1.1,n:1+Math.floor(Math.random()*9)})}
-function shootAt(px,py){if(over)return;if(ammo<=0){msg('Nincs lőszer — Rrel tölts újra!');return}ammo--;recoil=8;var hit=null;targets.forEach(function(t){if(Math.hypot(t.x-px,t.y-py)<t.r+12)hit=t});if(hit){hit.dead=true;kills++;score+=hit.n*10;for(var i=0;i<16;i++)particles.push({x:hit.x,y:hit.y,vx:(Math.random()-.5)*6,vy:(Math.random()-.5)*6,life:30,c:hit.n})}else msg('Mellé lőttél.');targets=targets.filter(function(t){return!t.dead});if(kills>=20){over=true;msg('Győzelem! Húsz célpontot semmisítettél meg.')}hud()}
-function pointer(e){var c=document.getElementById('c'),r=c.getBoundingClientRect(),p=e.touches?e.touches[0]:e;cross.x=(p.clientX-r.left)*c.width/r.width;cross.y=(p.clientY-r.top)*c.height/r.height}
-function draw(){var c=document.getElementById('c'),x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,360);g.addColorStop(0,'#111827');g.addColorStop(1,'#334155');x.fillStyle=g;x.fillRect(0,0,640,360);x.strokeStyle='#475569';x.lineWidth=1;for(var i=0;i<12;i++){x.beginPath();x.moveTo(320,180);x.lineTo(i*70-100,360);x.stroke()}for(var i=0;i<8;i++){x.beginPath();x.moveTo(0,200+i*22);x.lineTo(640,200+i*22);x.stroke()}targets.forEach(function(t){t.y+=t.v;x.fillStyle='rgba(248,113,113,.85)';x.beginPath();x.arc(t.x,t.y,t.r,0,7);x.fill();x.fillStyle='#fff';x.font='bold 22px sans-serif';x.fillText(t.n,t.x-7,t.y+8);if(t.y>350){t.dead=true;health-=20}});targets=targets.filter(function(t){return!t.dead});for(var i=particles.length-1;i>=0;i--){var p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life--;x.fillStyle=p.c?'#fbbf24':'#fff';x.fillRect(p.x,p.y,4,4);if(p.life<=0)particles.splice(i,1)}recoil*=.85;x.strokeStyle='#a3e635';x.lineWidth=2;x.beginPath();x.arc(cross.x,cross.y,14+recoil,0,7);x.stroke();x.beginPath();x.moveTo(cross.x-22,cross.y);x.lineTo(cross.x+22,cross.y);x.moveTo(cross.x,cross.y-22);x.lineTo(cross.x,cross.y+22);x.stroke();if(health<=0){over=true;msg('Vereség! Elfogyott az életed.')}if(over){x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,0,640,360);x.fillStyle='#fff';x.font='bold 30px sans-serif';x.fillText(health<=0?'VERESÉG':'GYŐZELEM',250,180)}}
-function loop(t){if(!over&&t-lastSpawn>900){spawn();lastSpawn=t}draw();requestAnimationFrame(loop)}
-var c=document.getElementById('c');c.addEventListener('mousemove',pointer);c.addEventListener('touchstart',function(e){e.preventDefault();pointer(e);shootAt(cross.x,cross.y)},{passive:false});c.addEventListener('click',function(e){pointer(e);shootAt(cross.x,cross.y)});
-addEventListener('keydown',function(e){if(e.key==='r'||e.key==='R')reload();if(e.code==='Space'){e.preventDefault();shootAt(cross.x,cross.y)}});
-resetGame();requestAnimationFrame(loop);`,
-);
-
 export const GAME_TEMPLATES_6: GameTemplate[] = [
   { id: 'gazdasag', name: 'Gazdasági szimulátor', emoji: '🏭', desc: '10 napos gyárszimulátor: termelés, eladás, bérlés és fejlesztés. Cél 3000 pénz; csőd vagy rossz mérleg vereség. Billentyűzet és gombok.', kind: 'jatek', lang: 'html', code: ECONOMY },
   { id: 'horgasz', name: 'Horgász a tavon', emoji: '🎣', desc: 'Cél: 5 halat fogni 10 csaliból rajzolt tavon. Space dobás, H húzás, mobilon gombok.', kind: 'jatek', lang: 'html', code: FISHING },
@@ -139,5 +122,5 @@ export const GAME_TEMPLATES_6: GameTemplate[] = [
   { id: 'szoveges-kaland', name: 'Szöveges kaland', emoji: '📖', desc: 'Cél: amulett és kijárat a kastélyban térképpel és életekkel. Billentyűzet 1–4 és érintéses válaszgombok.', kind: 'jatek', lang: 'html', code: TEXT_ADVENTURE },
   { id: 'puzzle', name: 'Csúsztató puzzle', emoji: '🧩', desc: 'Cél: 4×4-es kirakós rendezése 250 lépésen belül biztosan megoldható keveréssel. Nyilak vagy érintés.', kind: 'jatek', lang: 'html', code: PUZZLE },
   { id: 'bujocska', name: 'Bújócska a kastélyban', emoji: '🙈', desc: 'Cél: öt kört túlélni három élettel négy szobás bújócskában. A kereső szobájának megfigyelése a stratégia.', kind: 'jatek', lang: 'html', code: HIDE_SEEK },
-  { id: 'szamharc-2d', name: 'Számháború — 2D célbalövő', emoji: '🔢', desc: 'Cél: 20 számcélpont semmisítése 2D célbalövőben kereszttel, lőszerrel és visszarúgással. Egér, érintés és billentyűzet.', kind: 'jatek', lang: 'html', code: NUMBER_WAR },
+  { id: 'szamharc-3d', name: 'Számháború — 3D bújócska', emoji: '🔢', desc: 'Cél: négy elrejtőzött játékos sapkáján lévő szám begépelése első nézetes 3D bújócskában, futás közben. Helyes felismeréssel győzelem, rossz tippel vagy lassú felismeréssel vereség.', kind: 'jatek', lang: 'html', code: NUMBER_WAR_3D },
 ];
