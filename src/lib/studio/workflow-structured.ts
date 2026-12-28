@@ -156,11 +156,19 @@ export function structuredSummary(data: unknown): string {
       d.kepernyok.length ? `Képernyők: ${d.kepernyok.join('; ')}` : '',
       d.vezerles ? `Vezérlés: ${d.vezerles}` : '',
       play?.billentyuzet || play?.erintes
-        ? `Játékszervezés: billentyűzet — ${play.billentyuzet || 'nincs rögzítve'}; érintés — ${play.erintes || 'nincs rögzítve'}`
+        ? `Vezérlés: billentyűzet — ${play.billentyuzet || 'nincs rögzítve'}; érintés — ${play.erintes || 'nincs rögzítve'}`
+        : '',
+      play?.sebesseg || play?.gyorsulas || play?.frikcio
+        ? `Mozgás: sebesség — ${play.sebesseg || 'nincs rögzítve'}; gyorsulás — ${play.gyorsulas || 'nincs rögzítve'}; súrlódás — ${play.frikcio || 'nincs rögzítve'}`
         : '',
       play?.ugras_magassag || play?.ugras_ido
         ? `Ugrás: ${play.ugras_magassag || 'magasság nincs rögzítve'}; idő: ${play.ugras_ido || 'nincs rögzítve'}`
         : '',
+      play?.utkozesek ? `Ütközések: ${play.utkozesek}` : '',
+      play?.kamera ? `Kamera: ${play.kamera}` : '',
+      play?.ellenseg_viselkedes ? `Ellenségviselkedés: ${play.ellenseg_viselkedes}` : '',
+      play?.jutalmazas ? `Jutalmazás: ${play.jutalmazas}` : '',
+      play?.nehezseg_iv ? `Nehézségi ív: ${play.nehezseg_iv}` : '',
       d.nehezseg ? `Nehézség: ${d.nehezseg}` : '',
       d.eszkozlista?.length ? `Eszközök: ${d.eszkozlista.join('; ')}` : '',
       d.hanglista?.length ? `Hangok: ${d.hanglista.join('; ')}` : '',
@@ -270,4 +278,39 @@ export function structuredInstruction(prompt: string, kind?: string): string {
     return '\n\nA válasz végén adj egy ```json blokkot pontosan ebben a formában: {"tipus":"paletta","szinek":[{"nev":"háttér","hex":"#101828","szerep":"háttér"}],"stilus":"rövid stílusleírás","stilus_bible":"egységes stílus minden asszethez: nézet, körvonal, fény, részletesség"} — a hex kódok valódiak legyenek, és minden képprompt ezt a style bible-t kövesse.';
   }
   return '';
+}
+
+export function findPlan(steps: WfStep[], uptoIndex: number): PlanData | null {
+  for (let i = Math.min(uptoIndex, steps.length) - 1; i >= 0; i--) {
+    const step = steps[i];
+    const data = step.structured ? (step.structured as StructuredData) : parseStructured(step.result);
+    if (data?.tipus === 'terv') return data;
+  }
+  return null;
+}
+
+export function playabilityImplementationInstruction(plan: PlanData): string {
+  return `\n\nA korábbi játékszervezési tervet kötelező követned. A kódlépés eredménye a terv mezői ellen is validálódik: ${structuredSummary(plan)}`;
+}
+
+export function validatePlayabilityCompliance(plan: PlanData, code: string): string[] {
+  const errors: string[] = [];
+  const play = plan.jatekos_terv;
+  const requirePattern = (present: boolean, label: string, re: RegExp) => {
+    if (present && !re.test(code)) errors.push(`Terv-eltérés: a kód nem valósítja meg a tervben rögzített ${label} elemet.`);
+  };
+  requirePattern(!!plan.vezerles || !!play?.billentyuzet, 'billentyűzetes vezérlés', /keydown|keyup|keyCode|keys\s*\[/i);
+  requirePattern(!!play?.erintes, 'érintéses vezérlés', /touchstart|touchmove|pointerdown|onclick|ontouch/i);
+  requirePattern(!!play?.sebesseg, 'mozgási sebesség', /speed|sebess|velocity|vx|vy/i);
+  requirePattern(!!play?.gyorsulas, 'gyorsulás', /accel|gyorsul|gravit|vy\s*\+=/i);
+  requirePattern(!!play?.frikcio, 'súrlódás', /friction|frikcio|surlod|drag/i);
+  requirePattern(!!play?.ugras_magassag, 'ugrásmagasság', /jump|ugras|jumpCut|vy\s*\*=/i);
+  requirePattern(!!play?.ugras_ido, 'ugrás időzítés', /coyote|jumpBuffer|jump.?buffer|ugras.?puffer/i);
+  requirePattern(!!play?.utkozesek, 'ütközéskezelés', /collis|utkozes|ütköz|solid|tileAt|aabb|rect/i);
+  requirePattern(!!play?.kamera, 'kamera', /camera|camX|scrollX|kamera/i);
+  requirePattern(!!play?.ellenseg_viselkedes || !!plan.ellensegek?.length, 'ellenségviselkedés', /enemy|enemies|ellens|monster|ai\b/i);
+  requirePattern(!!play?.jutalmazas || !!plan.jutalmak?.length, 'jutalmazás', /coin|erme|pont|score|reward|jutalmaz/i);
+  requirePattern(!!plan.gyozes, 'győzelmi feltétel', /gyoz|győz|win|victory|goal|cél/i);
+  requirePattern(!!plan.vereseg, 'vereségi feltétel', /veres|lose|game ?over|halál|halal|lives/i);
+  return errors;
 }

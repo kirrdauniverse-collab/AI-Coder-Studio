@@ -1,5 +1,46 @@
 ════════════════════════════════════════════════════════════════════
 KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
+Verzió: 2026-12-28 — gazdasági megnyerhetőség, tervmegőrzés, őszinte elnevezés
+Alap: a 2026-12-27-i #1-es draft pull request ága
+Eredmény: három célzott javítás, 175 zöld teszt
+════════════════════════════════════════════════════════════════════
+
+1) GAZDASÁGI SZIMULÁTOR MEGNYERHETŐSÉGE
+------------------------------------------------------------
+- A győzelmi cél 5000-ről 3000 pénzre csökkent, mert a korábbi
+  szabályok mellett legfeljebb 4614 pénz volt elérhető.
+- Automatizált teszt bizonyítja, hogy jó játék 3336, maximális
+  piacon 4614 pénzzel győz; eladás nélkül 800 pénzzel veszít,
+  rossz bérlési/fejlesztési döntésekkel pedig csőd vagy vereség.
+- Valódi headless játékpróba is készült a sablon gombjaival;
+  a győzelmi és vereségi képernyőkép a docs/screenshots/2026-12-28/
+  mappában található.
+
+2) JÁTSZHATÓSÁGI TERV MEGŐRZÉSE
+------------------------------------------------------------
+- A workflow-összefoglaló most a vezérlést, mozgást, ugrást,
+  ütközéseket, kamerát, ellenségviselkedést, jutalmazást,
+  nehézségi ívet és győzelem/vereség feltételeket is tartalmazza.
+- A kódlépés promptja a teljes tervet kapja, és a megvalósítás
+  statikus tervmegfelelőségi ellenőrzést is kap.
+- Tesztek bizonyítják a mezők promptba kerülését, a megfelelő
+  kód elfogadását és a hiányos kód terv-eltérésként jelzését.
+
+3) SZÁMHÁBORÚ ŐSZINTE ELNEVEZÉSE
+------------------------------------------------------------
+- A kétdimenziós célbalövő játék most „Számháború — 2D célbalövő”
+  néven és szamharc-2d azonosítóval szerepel, nem FPS-ként.
+- A DOOM-mércéhez való közelítés állítása nem vonatkozik rá;
+  új, valódi FPS most nem készült.
+
+4) TESZTEK — MIND LEFUTTATVA (2026-12-28)
+------------------------------------------------------------
+- bun test: 175/175 egységteszt zöld (19 fájl).
+- A gazdasági sablon valódi headless játékpróbája győzelmet és
+  vereséget is bizonyított; a képernyőképek a repóban vannak.
+
+════════════════════════════════════════════════════════════════════
+KÓDSTÚDIÓ — VÁLTOZÁSNAPLÓ (CHANGELOG)
 Verzió: 2026-12-27 — hét új játéksablon és headless játékpróba
 Alap: az előző 2026-12-27-i benchmark-frissítés
 Eredmény: 64 sablon, asztali és mobilos képernyőképek
@@ -18,7 +59,7 @@ Eredmény: 64 sablon, asztali és mobilos képernyőképek
 - puzzle: biztosan megoldható 4×4-es csúsztató kirakós,
   250 lépéses korláttal, nyilakkal és érintéssel.
 - bujocska: négy szobás bújócska öt körrel és három élettel.
-- szamharc-fps: nem explicit akció-FPS számcélpontokkal,
+- szamharc-2d: nem explicit 2D célbalövő számcélpontokkal,
   kereszttel, lőszerrel, visszarúgással és győzelemmel.
 
 2) BÖNGŐS BIZONYÍTÁS

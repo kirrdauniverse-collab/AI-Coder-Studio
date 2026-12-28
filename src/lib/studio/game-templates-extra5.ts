@@ -21,16 +21,16 @@ const ECONOMY = page(
   `<div id="hud"></div><canvas id="c" width="640" height="360"></canvas><div id="msg"></div>
 <div class="row"><button onclick="produce()">🏭 Termelés (1)</button><button onclick="sell()">💰 Eladás (2)</button><button onclick="hire()">👷 Bérlés (3)</button><button onclick="upgrade()">⚙️ Fejlesztés (4)</button><button onclick="nextDay()">⏭ Következő nap</button><button onclick="resetGame()">↻ Újra</button></div>`,
   `var money=1000,stock=0,workers=2,level=1,day=1,demand=8,price=20,over=false,particles=[];
-function resetGame(){money=1000;stock=0;workers=2;level=1;day=1;demand=8;price=20;over=false;particles=[];msg('Cél: 10 nap alatt 5000 pénz.');hud();draw()}
+function resetGame(){money=1000;stock=0;workers=2;level=1;day=1;demand=8;price=20;over=false;particles=[];msg('Cél: 10 nap alatt 3000 pénz.');hud();draw()}
 function msg(t){document.getElementById('msg').textContent=t}
 function hud(){document.getElementById('hud').textContent='Pénz: '+money+' · Áru: '+stock+' · Munkás: '+workers+' · Szint: '+level+' · Nap: '+day+'/10 · Kereslet: '+demand+' · Ár: '+price}
 function produce(){if(over)return;stock+=workers*level;msg('A gyár termelt: +'+(workers*level)+' áru.');hud();draw()}
 function sell(){if(over)return;var n=Math.min(stock,demand);if(n<=0){msg('Nincs eladható áru vagy a kereslet elfogyott.');return}stock-=n;demand-=n;money+=n*price;burst(520,120);msg(n+' árut eladtál '+n*price+' pénzért.');hud();draw()}
 function hire(){if(over)return;if(money<200){msg('Bérléshez 200 pénz kell.');return}money-=200;workers++;msg('Új munkás lépett be.');hud();draw()}
 function upgrade(){if(over)return;if(money<300){msg('Fejlesztéshez 300 pénz kell.');return}money-=300;level++;msg('A gyár hatékonyabb lett.');hud();draw()}
-function nextDay(){if(over)return;money-=workers*10;day++;demand=5+Math.floor(Math.random()*10);price=15+Math.floor(Math.random()*15);if(money<0){over=true;msg('Csőd! A bérköltség miatt negatív lett a pénzed.')}else if(day>10){over=true;msg(money>=5000?'Győzelem! Elérted az 5000 pénzt.':'Vereség! A 10 nap végén kevesebb pénzed maradt, mint 5000.')}else msg('Új nap: bérköltség levonva, friss kereslet.');hud();draw()}
+function nextDay(){if(over)return;money-=workers*10;day++;demand=5+Math.floor(Math.random()*10);price=15+Math.floor(Math.random()*15);if(money<0){over=true;msg('Csőd! A bérköltség miatt negatív lett a pénzed.')}else if(day>10){over=true;msg(money>=3000?'Győzelem! Elérted az 3000 pénzt.':'Vereség! A 10 nap végén kevesebb pénzed maradt, mint 3000.')}else msg('Új nap: bérköltség levonva, friss kereslet.');hud();draw()}
 function burst(x,y){for(var i=0;i<18;i++)particles.push({x:x,y:y,vx:(Math.random()-.5)*5,vy:-Math.random()*4-1,life:40})}
-function draw(){var c=document.getElementById('c'),x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,c.height);g.addColorStop(0,'#38bdf8');g.addColorStop(1,'#e0f2fe');x.fillStyle=g;x.fillRect(0,0,c.width,c.height);x.fillStyle='#fbbf24';x.beginPath();x.arc(560,60,34,0,7);x.fill();x.fillStyle='#64748b';x.fillRect(70,150,330,150);x.fillStyle='#475569';x.beginPath();x.moveTo(60,150);x.lineTo(235,80);x.lineTo(410,150);x.closePath();x.fill();x.fillStyle='#334155';x.fillRect(320,70,45,90);x.fillStyle='#1e293b';for(var i=0;i<4;i++)x.fillRect(95+i*70,190,45,55);x.fillStyle='#22c55e';x.fillRect(0,300,640,60);for(var w=0;w<workers;w++){x.fillStyle=['#f97316','#a855f7','#22d3ee','#f43f5e'][w%4];x.beginPath();x.arc(450+w*28,280,10,0,7);x.fill();x.fillRect(444+w*28,290,12,25)}for(var i=particles.length-1;i>=0;i--){var p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.life--;x.fillStyle='rgba(250,204,21,'+Math.max(0,p.life/40)+')';x.beginPath();x.arc(p.x,p.y,4,0,7);x.fill();if(p.life<=0)particles.splice(i,1)}x.fillStyle='#0f172a';x.font='bold 20px sans-serif';x.fillText('NAP '+day,20,35);if(over){x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,0,c.width,c.height);x.fillStyle='#fff';x.font='bold 30px sans-serif';x.fillText(money>=5000&&day>10?'GYŐZELEM':'VÉGE',220,180)}}
+function draw(){var c=document.getElementById('c'),x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,c.height);g.addColorStop(0,'#38bdf8');g.addColorStop(1,'#e0f2fe');x.fillStyle=g;x.fillRect(0,0,c.width,c.height);x.fillStyle='#fbbf24';x.beginPath();x.arc(560,60,34,0,7);x.fill();x.fillStyle='#64748b';x.fillRect(70,150,330,150);x.fillStyle='#475569';x.beginPath();x.moveTo(60,150);x.lineTo(235,80);x.lineTo(410,150);x.closePath();x.fill();x.fillStyle='#334155';x.fillRect(320,70,45,90);x.fillStyle='#1e293b';for(var i=0;i<4;i++)x.fillRect(95+i*70,190,45,55);x.fillStyle='#22c55e';x.fillRect(0,300,640,60);for(var w=0;w<workers;w++){x.fillStyle=['#f97316','#a855f7','#22d3ee','#f43f5e'][w%4];x.beginPath();x.arc(450+w*28,280,10,0,7);x.fill();x.fillRect(444+w*28,290,12,25)}for(var i=particles.length-1;i>=0;i--){var p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.life--;x.fillStyle='rgba(250,204,21,'+Math.max(0,p.life/40)+')';x.beginPath();x.arc(p.x,p.y,4,0,7);x.fill();if(p.life<=0)particles.splice(i,1)}x.fillStyle='#0f172a';x.font='bold 20px sans-serif';x.fillText('NAP '+day,20,35);if(over){x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,0,c.width,c.height);x.fillStyle='#fff';x.font='bold 30px sans-serif';x.fillText(money>=3000&&day>10?'GYŐZELEM':'VÉGE',220,180)}}
 function loop(){draw();requestAnimationFrame(loop)}
 addEventListener('keydown',function(e){if(e.key==='1')produce();if(e.key==='2')sell();if(e.key==='3')hire();if(e.key==='4')upgrade();if(e.key==='Enter')nextDay()});
 resetGame();loop();`,
@@ -115,7 +115,7 @@ resetGame();loop();`,
 );
 
 const NUMBER_WAR = page(
-  '🔢 Számháború FPS',
+  '🔢 Számháború — 2D célbalövő',
   `<div id="hud"></div><canvas id="c" width="640" height="360"></canvas><div id="msg"></div><div class="row"><button onclick="reload()">🔄 Újratölt (R)</button><button onclick="resetGame()">↻ Újra</button></div><div style="font-size:13px;color:#94a3b8">Egérrel/ujjal célzol és lősz. A számok célpontként jelennek meg — nincs vér vagy erőszakos tartalom.</div>`,
   `var health=100,ammo=12,kills=0,score=0,over=false,targets=[],particles=[],cross={x:320,y:180},lastSpawn=0,recoil=0;
 function resetGame(){health=100;ammo=12;kills=0;score=0;over=false;targets=[];particles=[];cross={x:320,y:180};lastSpawn=0;recoil=0;msg('Cél: 20 célpont. R: újratöltés.');hud()}
@@ -133,11 +133,11 @@ resetGame();requestAnimationFrame(loop);`,
 );
 
 export const GAME_TEMPLATES_6: GameTemplate[] = [
-  { id: 'gazdasag', name: 'Gazdasági szimulátor', emoji: '🏭', desc: '10 napos gyárszimulátor: termelés, eladás, bérlés és fejlesztés. Cél 5000 pénz; csőd vagy rossz mérleg vereség. Billentyűzet és gombok.', kind: 'jatek', lang: 'html', code: ECONOMY },
+  { id: 'gazdasag', name: 'Gazdasági szimulátor', emoji: '🏭', desc: '10 napos gyárszimulátor: termelés, eladás, bérlés és fejlesztés. Cél 3000 pénz; csőd vagy rossz mérleg vereség. Billentyűzet és gombok.', kind: 'jatek', lang: 'html', code: ECONOMY },
   { id: 'horgasz', name: 'Horgász a tavon', emoji: '🎣', desc: 'Cél: 5 halat fogni 10 csaliból rajzolt tavon. Space dobás, H húzás, mobilon gombok.', kind: 'jatek', lang: 'html', code: FISHING },
   { id: 'grafikus-kaland', name: 'Grafikus kaland', emoji: '🗺️', desc: 'Cél: kincs megtalálása kert–ház–pince kalandban kulccsal és lámpával 90 másodperc alatt. Rajzolt helyszínek és mobilos gombok.', kind: 'jatek', lang: 'html', code: GRAPHIC_ADVENTURE },
   { id: 'szoveges-kaland', name: 'Szöveges kaland', emoji: '📖', desc: 'Cél: amulett és kijárat a kastélyban térképpel és életekkel. Billentyűzet 1–4 és érintéses válaszgombok.', kind: 'jatek', lang: 'html', code: TEXT_ADVENTURE },
   { id: 'puzzle', name: 'Csúsztató puzzle', emoji: '🧩', desc: 'Cél: 4×4-es kirakós rendezése 250 lépésen belül biztosan megoldható keveréssel. Nyilak vagy érintés.', kind: 'jatek', lang: 'html', code: PUZZLE },
   { id: 'bujocska', name: 'Bújócska a kastélyban', emoji: '🙈', desc: 'Cél: öt kört túlélni három élettel négy szobás bújócskában. A kereső szobájának megfigyelése a stratégia.', kind: 'jatek', lang: 'html', code: HIDE_SEEK },
-  { id: 'szamharc-fps', name: 'Számháború FPS', emoji: '🔢', desc: 'Cél: 20 számcélpont semmisítése nem explicit akció-FPS-ben kereszttel, lőszerrel és visszarúgással. Egér, érintés és billentyűzet.', kind: 'jatek', lang: 'html', code: NUMBER_WAR },
+  { id: 'szamharc-2d', name: 'Számháború — 2D célbalövő', emoji: '🔢', desc: 'Cél: 20 számcélpont semmisítése 2D célbalövőben kereszttel, lőszerrel és visszarúgással. Egér, érintés és billentyűzet.', kind: 'jatek', lang: 'html', code: NUMBER_WAR },
 ];

@@ -1,0 +1,18 @@
+{
+  "good": {
+    "money": 3336,
+    "stock": 1,
+    "demand": 11,
+    "day": 11,
+    "over": true,
+    "message": "Győzelem! Elérted az 3000 pénzt."
+  },
+  "bad": {
+    "money": 800,
+    "stock": 0,
+    "demand": 11,
+    "day": 11,
+    "over": true,
+    "message": "Vereség! A 10 nap végén kevesebb pénzed maradt, mint 3000."
+  }
+}

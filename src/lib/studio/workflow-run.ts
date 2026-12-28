@@ -15,13 +15,16 @@ import {
   parseSoundSpecs,
 } from './media';
 import { extractCode, LANG_MAP } from './preview';
-import { checkProject, MAX_CHECK_ROUNDS } from './preview-check';
+import { checkProject, MAX_CHECK_ROUNDS, type CheckResult } from './preview-check';
 import {
   buildWfContext,
   estimateTokens,
+  findPlan,
   parseStructured,
+  playabilityImplementationInstruction,
   projectContext,
   structuredInstruction,
+  validatePlayabilityCompliance,
 } from './workflow-structured';
 import type { Asset, LangKey, Project, WfCheckInfo, WfStep } from './types';
 import { uid } from './storage';
@@ -148,6 +151,7 @@ export async function executeStep(opts: {
   onProgress?: (note: string) => void;
 }): Promise<StepOutcome> {
   const { project: p, step, index, allSteps, systemPrompt, signal } = opts;
+  const plan = step.kind === 'code' ? findPlan(allSteps, index) : null;
   const context = buildWfContext(allSteps, index);
   const user =
     (context ? `A korábbi lépések eredménye (tömörített kontextus — építs rá, ne ismételd szó szerint):\n${context}\n\n` : '') +
@@ -155,7 +159,8 @@ export async function executeStep(opts: {
     assetInventory(p) +
     `\n\nFeladat ebben a lépésben:\n${step.prompt}` +
     structuredInstruction(step.prompt, step.kind) +
-    kindInstruction(step);
+    kindInstruction(step) +
+    (plan ? playabilityImplementationInstruction(plan) : '');
   const tokensIn = estimateTokens(systemPrompt + user);
   const model = step.model || opts.fallbackModel;
   // Kritikus/tesztelő lépés: az utolsó előnézet-képernyőkép csatolása
@@ -290,9 +295,15 @@ export async function executeStep(opts: {
     // Automatikus ellenőrző hurok kódot tartalmazó lépésnél
     let temp = projectWithStepCode(p, result);
     if (temp) {
+      const withPlanErrors = (project: Project, base: CheckResult): CheckResult => {
+        if (!plan) return base;
+        const code = project.files.map((f) => f.code).join('\n');
+        const errors = validatePlayabilityCompliance(plan, code);
+        return errors.length ? { ...base, errors: [...base.errors, ...errors] } : base;
+      };
       let rounds = 0;
       let fixed = false;
-      let chk = await checkProject(temp);
+      let chk = withPlanErrors(temp, await checkProject(temp));
       if (chk.screenshot) screenshot = chk.screenshot;
       while (chk.errors.length && rounds < MAX_CHECK_ROUNDS) {
         rounds++;
@@ -317,7 +328,7 @@ export async function executeStep(opts: {
           const candidate = replaceCodeBlock(result, fixBlock.code);
           const candTemp = projectWithStepCode(p, candidate);
           if (!candTemp) break;
-          const candChk = await checkProject(candTemp);
+          const candChk = withPlanErrors(candTemp, await checkProject(candTemp));
           if (candChk.screenshot) screenshot = candChk.screenshot;
           if (candChk.errors.length < chk.errors.length) {
             result = candidate;

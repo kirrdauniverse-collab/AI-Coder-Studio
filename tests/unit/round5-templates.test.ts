@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { GAME_TEMPLATES } from '../../src/lib/studio/game-templates';
 
-const NEW_IDS = ['gazdasag', 'horgasz', 'grafikus-kaland', 'szoveges-kaland', 'puzzle', 'bujocska', 'szamharc-fps'];
+const NEW_IDS = ['gazdasag', 'horgasz', 'grafikus-kaland', 'szoveges-kaland', 'puzzle', 'bujocska', 'szamharc-2d'];
 
 describe('2026-12-27 sabloncsomag', () => {
   test('mind a hét új sablon bekötött és egyedi az id', () => {
@@ -30,5 +30,13 @@ describe('2026-12-27 sabloncsomag', () => {
       expect(t.desc.length).toBeGreaterThan(60);
       expect(t.desc).toMatch(/cél|Cél/);
     }
+  });
+
+  test('a Számháború 2D célbalövőként van nevezve, nem FPS-ként', () => {
+    const t = GAME_TEMPLATES.find((x) => x.id === 'szamharc-2d')!;
+    expect(t.name).toContain('2D');
+    expect(t.name).not.toMatch(/FPS|DOOM/i);
+    expect(t.desc).not.toMatch(/FPS|DOOM/i);
+    expect(t.code).not.toMatch(/Számháború FPS/i);
   });
 });
